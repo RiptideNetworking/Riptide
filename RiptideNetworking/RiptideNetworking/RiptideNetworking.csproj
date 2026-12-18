@@ -36,6 +36,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Grants the test project access to internal types such as Bitfield and Helper -->
+    <InternalsVisibleTo Include="Riptide.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <UPMSourceFiles Include="$(ProjectDir)\**\*.cs" Exclude="$(ProjectDir)\obj\**\*.*" />
   </ItemGroup>
 

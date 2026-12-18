@@ -1,0 +1,214 @@
+﻿using Riptide.Tests.Infrastructure;
+using Xunit;
+
+namespace Riptide.Tests
+{
+    /// <summary>Tests for establishing, refusing, and tearing down connections.</summary>
+    public class ConnectionLifecycleTests
+    {
+        /// <summary>Initializes the tests.</summary>
+        public ConnectionLifecycleTests() => TestHelper.SilenceLogging();
+
+        [Fact]
+        public void Connecting_EstablishesConnectionOnBothEnds()
+        {
+            using (TestPair pair = new TestPair().Connect())
+            {
+                Assert.True(pair.Client.IsConnected);
+                Assert.Equal(1, pair.Server.ClientCount);
+                Assert.NotNull(pair.ServerToClient);
+                Assert.True(pair.ServerToClient.IsConnected);
+            }
+        }
+
+        [Fact]
+        public void ClientDisconnecting_TellsTheServerWhy()
+        {
+            using (TestPair pair = new TestPair().Connect())
+            {
+                pair.Client.Disconnect();
+                pair.PumpUntil(() => pair.Server.ClientCount == 0);
+
+                Assert.Equal(0, pair.Server.ClientCount);
+                Assert.Equal(new[] { DisconnectReason.Disconnected }, pair.ServerDisconnectReasons);
+            }
+        }
+
+        [Fact]
+        public void KickingAClient_ReportsKickedOnBothEnds()
+        {
+            using (TestPair pair = new TestPair().Connect())
+            {
+                pair.Server.DisconnectClient(pair.ServerToClient);
+                pair.PumpUntil(() => pair.Client.IsNotConnected);
+
+                Assert.True(pair.Client.IsNotConnected);
+                Assert.Equal(new[] { DisconnectReason.Kicked }, pair.ServerDisconnectReasons);
+                Assert.Equal(new[] { DisconnectReason.Kicked }, pair.ClientDisconnectReasons);
+            }
+        }
+
+        /// <summary>Stopping a server has to disconnect its clients rather than just forgetting about them.</summary>
+        [Fact]
+        public void StoppingTheServer_DisconnectsClientsRatherThanDroppingThem()
+        {
+            using (TestPair pair = new TestPair().Connect())
+            {
+                Connection serverToClient = pair.ServerToClient;
+                pair.Server.Stop();
+
+                Assert.Equal(0, pair.Server.ClientCount);
+                Assert.True(serverToClient.IsNotConnected); // Not left in a half disconnected state
+
+                pair.PumpUntil(() => pair.Client.IsNotConnected);
+                Assert.True(pair.Client.IsNotConnected);
+                Assert.Equal(new[] { DisconnectReason.ServerStopped }, pair.ClientDisconnectReasons);
+            }
+        }
+
+        /// <summary>Stopping the server cleans connections up without announcing each one, so application code
+        /// cannot rely on <see cref="Server.ClientDisconnected"/> to notice its own shutdown.</summary>
+        [Fact]
+        public void StoppingTheServer_DoesNotRaiseClientDisconnected()
+        {
+            using (TestPair pair = new TestPair().Connect())
+            {
+                pair.Server.Stop();
+
+                Assert.Empty(pair.ServerDisconnectReasons);
+            }
+        }
+
+        [Fact]
+        public void AFullServer_RejectsWithServerFull()
+        {
+            using (TestPair pair = new TestPair())
+            {
+                pair.Start(maxClientCount: 0);
+
+                RejectReason? reason = null;
+                pair.Client.ConnectionFailed += (s, e) => reason = e.Reason;
+
+                pair.BeginConnect();
+                pair.PumpUntil(() => reason != null);
+
+                Assert.Equal(RejectReason.ServerFull, reason);
+                Assert.Equal(0, pair.Server.ClientCount);
+            }
+        }
+
+        [Fact]
+        public void RejectingAPendingConnection_DeliversTheCustomData()
+        {
+            using (TestPair pair = new TestPair())
+            {
+                pair.Start();
+                pair.Server.HandleConnection = (connection, connectMessage) =>
+                {
+                    Message rejectMessage = Message.Create();
+                    rejectMessage.AddString("wrong password");
+                    pair.Server.Reject(connection, rejectMessage);
+                };
+
+                RejectReason? reason = null;
+                string rejectReasonText = null;
+                pair.Client.ConnectionFailed += (s, e) =>
+                {
+                    reason = e.Reason;
+                    rejectReasonText = e.Message.GetString();
+                };
+
+                pair.BeginConnect();
+                pair.PumpUntil(() => reason != null);
+
+                Assert.Equal(RejectReason.Custom, reason);
+                Assert.Equal("wrong password", rejectReasonText);
+                Assert.Equal(0, pair.Server.ClientCount);
+            }
+        }
+
+        [Fact]
+        public void AcceptingAPendingConnection_CompletesTheConnection()
+        {
+            using (TestPair pair = new TestPair())
+            {
+                pair.Start();
+
+                string greeting = null;
+                pair.Server.HandleConnection = (connection, connectMessage) =>
+                {
+                    greeting = connectMessage.GetString();
+                    pair.Server.Accept(connection);
+                };
+
+                Message connectMessage = Message.Create();
+                connectMessage.AddString("hello");
+                pair.BeginConnect(connectMessage);
+                pair.PumpUntil(() => pair.Client.IsConnected);
+
+                Assert.Equal("hello", greeting);
+                Assert.True(pair.Client.IsConnected);
+                Assert.Equal(1, pair.Server.ClientCount);
+            }
+        }
+
+        /// <summary>Connection attempt data is copied, so the caller keeps ownership of the message it passed in.</summary>
+        [Fact]
+        public void ConnectMessage_IsCopiedAndStaysUsable()
+        {
+            using (TestPair pair = new TestPair())
+            {
+                pair.Start();
+                pair.Server.HandleConnection = (connection, connectMessage) => pair.Server.Accept(connection);
+
+                Message message = Message.Create();
+                message.AddInt(1234);
+                pair.BeginConnect(message);
+                pair.PumpUntil(() => pair.Client.IsConnected);
+
+                // The message was never released, so it still holds what the caller wrote and can be read back
+                Assert.Equal(1234, message.GetInt());
+            }
+        }
+
+        /// <summary>A transport can notice a connection has gone before Riptide's own timeout would, and that has to
+        /// reach the application with the transport's reason rather than being mistaken for a timeout.</summary>
+        [Fact]
+        public void ATransportDetectedDisconnect_IsReportedWithItsOwnReason()
+        {
+            using (TestPair pair = new TestPair().Connect())
+            {
+                pair.Link.Client.SimulateTransportDisconnect(DisconnectReason.TransportError);
+
+                Assert.True(pair.Client.IsNotConnected);
+                Assert.Equal(new[] { DisconnectReason.TransportError }, pair.ClientDisconnectReasons);
+            }
+        }
+
+        [Fact]
+        public void AServerSideTransportDisconnect_RemovesTheClient()
+        {
+            using (TestPair pair = new TestPair().Connect())
+            {
+                pair.Link.Server.SimulateTransportDisconnect(DisconnectReason.TransportError);
+
+                Assert.Equal(0, pair.Server.ClientCount);
+                Assert.Equal(new[] { DisconnectReason.TransportError }, pair.ServerDisconnectReasons);
+            }
+        }
+
+        [Fact]
+        public void ATransportWhichRefusesToConnect_ReportsFailureWithoutStartingAPeer()
+        {
+            using (TestPair pair = new TestPair())
+            {
+                pair.Start();
+
+                bool started = pair.Client.Connect(LoopbackClient.UnreachableHostAddress, useMessageHandlers: false);
+
+                Assert.False(started);
+                Assert.True(pair.Client.IsNotConnected);
+            }
+        }
+    }
+}
