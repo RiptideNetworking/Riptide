@@ -4,9 +4,18 @@ on:
   push:
     branches:
       - main
+    # Only the library's .cs files end up in the package
+    paths:
+      - RiptideNetworking/RiptideNetworking/**/*.cs
+      - RiptideNetworking/RiptideNetworking/RiptideNetworking.csproj
+      - .github/workflows/update-unity-package.yml
 
 jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
