@@ -43,13 +43,15 @@ namespace Riptide.Utils
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int ZigZagDecode(int value)
         {
-            return (value >> 1) ^ -(value & 1);
+            // Shift as unsigned so a zero is shifted in rather than the sign bit
+            return (int)((uint)value >> 1) ^ -(value & 1);
         }
         /// <inheritdoc cref="ZigZagDecode(int)"/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static long ZigZagDecode(long value)
         {
-            return (value >> 1) ^ -(value & 1);
+            // Shift as unsigned so a zero is shifted in rather than the sign bit
+            return (long)((ulong)value >> 1) ^ -(value & 1);
         }
         #endregion
 
