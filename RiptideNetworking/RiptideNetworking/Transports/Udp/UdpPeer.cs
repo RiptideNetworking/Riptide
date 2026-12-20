@@ -54,7 +54,7 @@ namespace Riptide.Transports.Udp
 
             this.mode = mode;
             this.socketBufferSize = socketBufferSize;
-            receivedData = new byte[Message.MaxSize];
+            receivedData = new byte[Message.MaxSize + 1]; // One spare byte so that an oversized datagram fills it and can be identified
         }
 
         /// <inheritdoc cref="IPeer.Poll"/>
@@ -124,10 +124,11 @@ namespace Riptide.Transports.Udp
                         case SocketError.NotSocket:
                             isRunning = false;
                             break;
+                        // Neither leaves anything behind in the queue, so remaining packets can still be read
                         case SocketError.ConnectionReset:
+                        case SocketError.MessageSize:
                             tryReceiveMore = true;
                             break;
-                        case SocketError.MessageSize:
                         case SocketError.TimedOut:
                             break;
                         default:
@@ -145,7 +146,8 @@ namespace Riptide.Transports.Udp
                     isRunning = false;
                 }
 
-                if (byteCount > 0)
+                // A full buffer means the datagram was too big and got truncated (only Windows throws for that)
+                if (byteCount > 0 && byteCount < receivedData.Length)
                     OnDataReceived(receivedData, byteCount, (IPEndPoint)remoteEndPoint);
             }
         }
