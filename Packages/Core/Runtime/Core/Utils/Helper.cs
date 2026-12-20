@@ -50,6 +50,15 @@ namespace Riptide.Utils
             return amount == 1 ? singular : plural;
         }
 
+        /// <summary>Allocates a new array for <paramref name="buffer"/> if it doesn't exist yet or is the wrong size, so that a correctly sized one is reused.</summary>
+        /// <param name="buffer">The buffer to check.</param>
+        /// <param name="size">How many bytes the buffer must hold.</param>
+        internal static void EnsureBufferSize(ref byte[] buffer, int size)
+        {
+            if (buffer == null || buffer.Length != size)
+                buffer = new byte[size];
+        }
+
         /// <summary>Calculates the signed gap between sequence IDs, accounting for wrapping.</summary>
         /// <param name="seqId1">The new sequence ID.</param>
         /// <param name="seqId2">The previous sequence ID.</param>

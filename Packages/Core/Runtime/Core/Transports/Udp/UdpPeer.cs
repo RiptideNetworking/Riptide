@@ -3,6 +3,7 @@
 // For additional information please see the included LICENSE.md file or view it on GitHub:
 // https://github.com/RiptideNetworking/Riptide/blob/main/LICENSE.md
 
+using Riptide.Utils;
 using System;
 using System.Net;
 using System.Net.Sockets;
@@ -36,7 +37,7 @@ namespace Riptide.Transports.Udp
         /// <summary>The size to use for the socket's send and receive buffers.</summary>
         private readonly int socketBufferSize;
         /// <summary>The array that incoming data is received into.</summary>
-        private readonly byte[] receivedData;
+        private byte[] receivedData;
         /// <summary>The socket to use for sending and receiving.</summary>
         private Socket socket;
         /// <summary>Whether or not the transport is running.</summary>
@@ -54,7 +55,6 @@ namespace Riptide.Transports.Udp
 
             this.mode = mode;
             this.socketBufferSize = socketBufferSize;
-            receivedData = new byte[Message.MaxSize];
         }
 
         /// <inheritdoc cref="IPeer.Poll"/>
@@ -70,6 +70,9 @@ namespace Riptide.Transports.Udp
         {
             if (isRunning)
                 CloseSocket();
+
+            // Sized here rather than on creation, since Message.MaxPayloadSize may have changed in between
+            Helper.EnsureBufferSize(ref receivedData, Message.MaxSize + 1); // One spare byte so that an oversized datagram fills it and can be identified
 
             if (mode == SocketMode.IPv4Only)
                 socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
@@ -124,10 +127,11 @@ namespace Riptide.Transports.Udp
                         case SocketError.NotSocket:
                             isRunning = false;
                             break;
+                        // Neither leaves anything behind in the queue, so remaining packets can still be read
                         case SocketError.ConnectionReset:
+                        case SocketError.MessageSize:
                             tryReceiveMore = true;
                             break;
-                        case SocketError.MessageSize:
                         case SocketError.TimedOut:
                             break;
                         default:
@@ -145,7 +149,8 @@ namespace Riptide.Transports.Udp
                     isRunning = false;
                 }
 
-                if (byteCount > 0)
+                // A full buffer means the datagram was too big and got truncated (only Windows throws for that)
+                if (byteCount > 0 && byteCount < receivedData.Length)
                     OnDataReceived(receivedData, byteCount, (IPEndPoint)remoteEndPoint);
             }
         }

@@ -1,8 +1,9 @@
-﻿// This file is provided under The MIT License as part of RiptideNetworking.
+// This file is provided under The MIT License as part of RiptideNetworking.
 // Copyright (c) Tom Weiland
 // For additional information please see the included LICENSE.md file or view it on GitHub:
 // https://github.com/RiptideNetworking/Riptide/blob/main/LICENSE.md
 
+using Riptide.Utils;
 using System;
 using System.Net.Sockets;
 
@@ -15,9 +16,9 @@ namespace Riptide.Transports.Tcp
         public event EventHandler<DisconnectedEventArgs> Disconnected;
 
         /// <summary>An array that incoming data is received into.</summary>
-        internal readonly byte[] ReceiveBuffer;
+        internal byte[] ReceiveBuffer;
         /// <summary>An array that outgoing data is sent out of.</summary>
-        internal readonly byte[] SendBuffer;
+        internal byte[] SendBuffer;
 
         /// <summary>The default size used for the socket's send and receive buffers.</summary>
         protected const int DefaultSocketBufferSize = 1024 * 1024; // 1MB
@@ -36,8 +37,13 @@ namespace Riptide.Transports.Tcp
                 throw new ArgumentOutOfRangeException(nameof(socketBufferSize), $"The minimum socket buffer size is {MinSocketBufferSize}!");
 
             this.socketBufferSize = socketBufferSize;
-            ReceiveBuffer = new byte[Message.MaxSize];
-            SendBuffer = new byte[Message.MaxSize + sizeof(int)]; // Need room for the entire message plus the message length (since this is TCP)
+        }
+
+        /// <summary>Sizes <see cref="ReceiveBuffer"/> and <see cref="SendBuffer"/> to fit the current <see cref="Message.MaxSize"/>.</summary>
+        private protected void PrepareBuffers()
+        {
+            Helper.EnsureBufferSize(ref ReceiveBuffer, Message.MaxSize);
+            Helper.EnsureBufferSize(ref SendBuffer, Message.MaxSize + sizeof(int)); // Need room for the entire message plus the message length (since this is TCP)
         }
 
         /// <summary>Handles received data.</summary>
