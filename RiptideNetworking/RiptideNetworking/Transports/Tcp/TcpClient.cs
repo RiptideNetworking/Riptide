@@ -34,6 +34,8 @@ namespace Riptide.Transports.Tcp
                 return false;
             }
 
+            PrepareBuffers();
+
             IPEndPoint remoteEndPoint = new IPEndPoint(ip, port);
             socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
             {

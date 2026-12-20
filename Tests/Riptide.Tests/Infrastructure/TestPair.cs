@@ -1,6 +1,8 @@
 ﻿using Riptide.Utils;
 using System;
 using System.Collections.Generic;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
 
 namespace Riptide.Tests.Infrastructure
@@ -143,6 +145,19 @@ namespace Riptide.Tests.Infrastructure
                 text => LoggedWarningsAndErrors.Add(text),
                 text => LoggedWarningsAndErrors.Add(text),
                 false);
+        }
+
+        /// <summary>Finds a loopback port which nothing is currently bound to.</summary>
+        /// <param name="protocol">The protocol the port is needed for.</param>
+        /// <returns>The port.</returns>
+        internal static ushort FindFreePort(ProtocolType protocol)
+        {
+            SocketType socketType = protocol == ProtocolType.Tcp ? SocketType.Stream : SocketType.Dgram;
+            using (Socket socket = new Socket(AddressFamily.InterNetwork, socketType, protocol))
+            {
+                socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+                return (ushort)((IPEndPoint)socket.LocalEndPoint).Port;
+            }
         }
 
         /// <summary>Reads a private or internal instance field.</summary>

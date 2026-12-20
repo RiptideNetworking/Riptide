@@ -1,4 +1,5 @@
-﻿using Riptide.Transports.Udp;
+﻿using Riptide.Tests.Infrastructure;
+using Riptide.Transports.Udp;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -68,7 +69,7 @@ namespace Riptide.Tests
             /// <summary>Opens the transport on a free loopback port.</summary>
             internal ReceiveProbe() : base(SocketMode.IPv4Only, DefaultSocketBufferSize)
             {
-                ushort port = FindFreePort();
+                ushort port = TestHelper.FindFreePort(ProtocolType.Udp);
                 OpenSocket(IPAddress.Loopback, port);
                 endPoint = new IPEndPoint(IPAddress.Loopback, port);
             }
@@ -100,17 +101,6 @@ namespace Riptide.Tests
             {
                 CloseSocket();
                 sender.Close();
-            }
-
-            /// <summary>Finds a loopback port which nothing is currently bound to.</summary>
-            /// <returns>The port.</returns>
-            private static ushort FindFreePort()
-            {
-                using (Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
-                {
-                    socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-                    return (ushort)((IPEndPoint)socket.LocalEndPoint).Port;
-                }
             }
         }
     }

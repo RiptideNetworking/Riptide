@@ -49,6 +49,7 @@ namespace Riptide.Transports.Tcp
             Port = port;
             connections = new Dictionary<IPEndPoint, TcpConnection>();
 
+            PrepareBuffers();
             StartListening(port);
         }
 
