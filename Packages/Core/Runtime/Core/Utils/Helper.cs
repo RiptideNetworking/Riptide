@@ -28,8 +28,6 @@ namespace Riptide.Utils
         private const string UnknownReason = "Unknown reason";
         /// <summary>The text to log when the connection failed due to <see cref="RejectReason.NoConnection"/>.</summary>
         private const string CRNoConnection = "No connection";
-        /// <summary>The text to log when the connection failed due to <see cref="RejectReason.AlreadyConnected"/>.</summary>
-        private const string CRAlreadyConnected = "This client is already connected";
         /// <summary>The text to log when the connection failed due to <see cref="RejectReason.ServerFull"/>.</summary>
         private const string CRServerFull = "Server is full";
         /// <summary>The text to log when the connection failed due to <see cref="RejectReason.Rejected"/>.</summary>
@@ -106,8 +104,6 @@ namespace Riptide.Utils
             {
                 case RejectReason.NoConnection:
                     return CRNoConnection;
-                case RejectReason.AlreadyConnected:
-                    return CRAlreadyConnected;
                 case RejectReason.ServerFull:
                     return CRServerFull;
                 case RejectReason.Rejected:

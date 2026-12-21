@@ -186,28 +186,37 @@ namespace Riptide
         /// <param name="connectMessage">The connect message.</param>
         private void HandleConnect(Connection connection, Message connectMessage)
         {
+            if (!connection.IsConnecting)
+            {
+                // Clients resend Connect until they get a reply, so repeat the reply in case it was lost or delayed.
+                // Once connected (or disconnected), a repeated Connect is just a stale duplicate and is ignored
+                if (connection.IsPending)
+                {
+                    Send(Message.Create(MessageHeader.Connect), connection);
+                    if (clients.ContainsValue(connection))
+                        connection.SendWelcome();
+                }
+
+                return;
+            }
+
             connection.SetPending();
 
             if (HandleConnection == null)
                 AcceptConnection(connection);
             else if (ClientCount < MaxClientCount)
             {
-                if (!clients.ContainsValue(connection) && !pendingConnections.Contains(connection))
-                {
-                    pendingConnections.Add(connection);
-                    Send(Message.Create(MessageHeader.Connect), connection); // Inform the client we've received the connection attempt
+                pendingConnections.Add(connection);
+                Send(Message.Create(MessageHeader.Connect), connection); // Inform the client we've received the connection attempt
 
-                    try
-                    {
-                        HandleConnection(connection, connectMessage); // Externally determines whether to accept
-                    }
-                    catch (Exception ex)
-                    {
-                        RiptideLogger.Log(LogName, $"An exception was thrown while handling a connection attempt from {connection}, so it was neither accepted nor rejected and will be left to time out!", ex);
-                    }
+                try
+                {
+                    HandleConnection(connection, connectMessage); // Externally determines whether to accept
                 }
-                else
-                    Reject(connection, RejectReason.AlreadyConnected);
+                catch (Exception ex)
+                {
+                    RiptideLogger.Log(LogName, $"An exception was thrown while handling a connection attempt from {connection}, so it was neither accepted nor rejected and will be left to time out!", ex);
+                }
             }
             else
                 Reject(connection, RejectReason.ServerFull);
@@ -243,17 +252,11 @@ namespace Riptide
         {
             if (ClientCount < MaxClientCount)
             {
-                if (!clients.ContainsValue(connection))
-                {
-                    ushort clientId = GetAvailableClientId();
-                    connection.Id = clientId;
-                    clients.Add(clientId, connection);
-                    connection.ResetTimeout();
-                    connection.SendWelcome();
-                    return;
-                }
-                else
-                    Reject(connection, RejectReason.AlreadyConnected);
+                ushort clientId = GetAvailableClientId();
+                connection.Id = clientId;
+                clients.Add(clientId, connection);
+                connection.ResetTimeout();
+                connection.SendWelcome();
             }
             else
                 Reject(connection, RejectReason.ServerFull);
@@ -265,22 +268,15 @@ namespace Riptide
         /// <param name="rejectMessage">Data that should be sent to the client being rejected.</param>
         private void Reject(Connection connection, RejectReason reason, Message rejectMessage = null)
         {
-            if (reason != RejectReason.AlreadyConnected)
-            {
-                // Sending a reject message about the client already being connected could theoretically be exploited to obtain information
-                // on other connected clients, although in practice that seems very unlikely. However, under normal circumstances, clients
-                // should never actually encounter a scenario where they are "already connected".
+            Message message = Message.Create(MessageHeader.Reject);
+            message.AddByte((byte)reason);
+            if (reason == RejectReason.Custom)
+                message.AddMessage(rejectMessage);
 
-                Message message = Message.Create(MessageHeader.Reject);
-                message.AddByte((byte)reason);
-                if (reason == RejectReason.Custom)
-                    message.AddMessage(rejectMessage);
+            for (int i = 0; i < 3; i++) // Send the rejection message a few times to increase the odds of it arriving
+                connection.Send(message, false);
 
-                for (int i = 0; i < 3; i++) // Send the rejection message a few times to increase the odds of it arriving
-                    connection.Send(message, false);
-
-                message.Release();
-            }
+            message.Release();
 
             transport.Close(connection);
             connection.ResetTimeout(); // Keep the connection alive for a moment so the same client can't immediately attempt to connect again
