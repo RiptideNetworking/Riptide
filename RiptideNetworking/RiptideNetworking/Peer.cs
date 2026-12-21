@@ -18,6 +18,7 @@ namespace Riptide
         /// <summary>No response was received from the server (because the client has no internet connection, the server is offline, no server is listening on the target endpoint, etc.).</summary>
         NoConnection,
         /// <summary>The client is already connected.</summary>
+        [Obsolete("Servers never send this, so clients never receive it. It will be removed in the next major version.")]
         AlreadyConnected,
         /// <summary>The server is full.</summary>
         ServerFull,
