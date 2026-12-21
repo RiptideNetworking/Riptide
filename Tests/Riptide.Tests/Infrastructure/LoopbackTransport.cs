@@ -156,6 +156,9 @@ namespace Riptide.Tests.Infrastructure
 
         /// <inheritdoc/>
         public ushort Port { get; private set; }
+        /// <summary>Whether a connect packet from the already connected client reaches the server rather than being dropped.</summary>
+        /// <remarks>The built-in transports drop these, but others (such as the Steam transport) pass them on to the server.</remarks>
+        internal bool PassesRepeatedConnects { get; set; }
 
         /// <summary>The link to send and receive data over.</summary>
         private readonly LoopbackLink link;
@@ -190,11 +193,13 @@ namespace Riptide.Tests.Infrastructure
                 // Mirrors UdpServer, where a connect packet from an already known sender is dropped rather than handled again
                 if (LoopbackLink.HeaderOf(data) == MessageHeader.Connect)
                 {
-                    if (connection != null)
+                    if (connection == null)
+                    {
+                        connection = new LoopbackConnection(link, false);
+                        Connected?.Invoke(this, new ConnectedEventArgs(connection));
+                    }
+                    else if (!PassesRepeatedConnects)
                         continue;
-
-                    connection = new LoopbackConnection(link, false);
-                    Connected?.Invoke(this, new ConnectedEventArgs(connection));
                 }
 
                 if (connection != null && !connection.IsNotConnected)

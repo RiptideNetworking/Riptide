@@ -1,4 +1,5 @@
 ﻿using Riptide.Tests.Infrastructure;
+using Riptide.Transports;
 using Xunit;
 
 namespace Riptide.Tests
@@ -208,6 +209,128 @@ namespace Riptide.Tests
 
                 Assert.False(started);
                 Assert.True(pair.Client.IsNotConnected);
+            }
+        }
+
+        /// <summary>Creates a pair whose server transport passes repeated connect packets on, and whose client's first
+        /// connect packet arrives twice, as if the server went more than a heartbeat without polling.</summary>
+        /// <returns>The unstarted pair.</returns>
+        private static TestPair CreatePairWithRepeatedConnect()
+        {
+            TestPair pair = new TestPair();
+            pair.Link.Server.PassesRepeatedConnects = true;
+            pair.Link.DuplicateToServer = (index, header) => header == MessageHeader.Connect;
+            return pair;
+        }
+
+        /// <summary>A repeated connect packet is the client asking again, not a second attempt, so it must not close
+        /// the connection the first one set up.</summary>
+        [Fact]
+        public void ARepeatedConnect_DoesNotCloseTheAcceptedConnection()
+        {
+            using (TestPair pair = CreatePairWithRepeatedConnect())
+            {
+                pair.Start();
+                pair.BeginConnect();
+                pair.Pump(10);
+
+                Assert.True(pair.Client.IsConnected);
+                Assert.Equal(1, pair.Server.ClientCount);
+                Assert.True(pair.ServerToClient?.IsConnected);
+                Assert.Empty(pair.ClientDisconnectReasons);
+            }
+        }
+
+        /// <summary>The client which took the last slot is not competing with itself for it.</summary>
+        [Fact]
+        public void ARepeatedConnect_FromTheClientInTheLastSlot_IsNotRejectedAsFull()
+        {
+            using (TestPair pair = CreatePairWithRepeatedConnect())
+            {
+                pair.Start(maxClientCount: 1);
+                pair.BeginConnect();
+                pair.Pump(10);
+
+                Assert.True(pair.Client.IsConnected);
+                Assert.Equal(1, pair.Server.ClientCount);
+                Assert.True(pair.ServerToClient?.IsConnected);
+            }
+        }
+
+        [Fact]
+        public void ARepeatedConnect_WhileTheApplicationDecides_LeavesTheAttemptPending()
+        {
+            using (TestPair pair = CreatePairWithRepeatedConnect())
+            {
+                pair.Start();
+                int attempts = 0;
+                Connection pending = null;
+                pair.Server.HandleConnection = (connection, connectMessage) =>
+                {
+                    attempts++;
+                    pending = connection;
+                };
+
+                pair.BeginConnect();
+                pair.Pump(2);
+
+                Assert.Equal(1, attempts);
+                Assert.True(pending.IsPending);
+                Assert.True(pair.Client.IsPending);
+
+                pair.Server.Accept(pending);
+                pair.PumpUntil(() => pair.Client.IsConnected && pair.ServerToClient != null);
+
+                Assert.True(pending.IsConnected);
+                Assert.Equal(1, pair.Server.ClientCount);
+            }
+        }
+
+        /// <summary>A repeat queued behind an attempt which was rejected must not be offered to the application again,
+        /// or accepting it would add a closed connection to the client list.</summary>
+        [Fact]
+        public void ARepeatedConnect_AfterARejection_IsNotHandledAgain()
+        {
+            using (TestPair pair = CreatePairWithRepeatedConnect())
+            {
+                pair.Start();
+                int attempts = 0;
+                pair.Server.HandleConnection = (connection, connectMessage) =>
+                {
+                    if (++attempts == 1)
+                        pair.Server.Reject(connection);
+                    else
+                        pair.Server.Accept(connection);
+                };
+
+                RejectReason? reason = null;
+                pair.Client.ConnectionFailed += (s, e) => reason = e.Reason;
+
+                pair.BeginConnect();
+                pair.PumpUntil(() => reason != null);
+
+                Assert.Equal(1, attempts);
+                Assert.Equal(RejectReason.Rejected, reason);
+                Assert.Equal(0, pair.Server.ClientCount);
+            }
+        }
+
+        /// <summary>Once connected, the client has already received its welcome, so a stale connect packet gets no
+        /// reply. Replying with a reliable welcome each time would let a client make the server queue them at will.</summary>
+        [Fact]
+        public void ARepeatedConnect_FromAConnectedClient_IsIgnored()
+        {
+            using (TestPair pair = new TestPair().Connect())
+            {
+                pair.Link.Server.PassesRepeatedConnects = true;
+                int sentBefore = pair.Link.SentToClient;
+
+                for (int i = 0; i < 10; i++)
+                    pair.Link.Enqueue(new[] { (byte)MessageHeader.Connect }, 1, true);
+                pair.Server.Update();
+
+                Assert.Equal(sentBefore, pair.Link.SentToClient);
+                Assert.True(pair.ServerToClient.IsConnected);
             }
         }
     }

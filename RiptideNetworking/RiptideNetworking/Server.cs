@@ -1,4 +1,4 @@
-﻿// This file is provided under The MIT License as part of RiptideNetworking.
+// This file is provided under The MIT License as part of RiptideNetworking.
 // Copyright (c) Tom Weiland
 // For additional information please see the included LICENSE.md file or view it on GitHub:
 // https://github.com/RiptideNetworking/Riptide/blob/main/LICENSE.md
@@ -186,6 +186,20 @@ namespace Riptide
         /// <param name="connectMessage">The connect message.</param>
         private void HandleConnect(Connection connection, Message connectMessage)
         {
+            if (!connection.IsConnecting)
+            {
+                // Clients resend Connect until they get a reply, so repeat the reply in case it was lost or delayed.
+                // Once connected (or disconnected), a repeated Connect is just a stale duplicate and is ignored
+                if (connection.IsPending)
+                {
+                    Send(Message.Create(MessageHeader.Connect), connection);
+                    if (clients.ContainsValue(connection))
+                        connection.SendWelcome();
+                }
+
+                return;
+            }
+
             connection.SetPending();
 
             if (HandleConnection == null)
