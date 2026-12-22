@@ -520,6 +520,13 @@ namespace Riptide
         /// <returns>The messages that the bits were retrieved from.</returns>
         public Message GetBits(int amount, out byte bitfield)
         {
+            if (UnreadBits < amount)
+            {
+                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(BitfieldName, $"{default(byte)}"));
+                bitfield = default;
+                return this;
+            }
+
             PeekBits(amount, readBit, out bitfield);
             readBit += amount;
             return this;
@@ -528,6 +535,13 @@ namespace Riptide
         /// <inheritdoc cref="GetBits(int, out byte)"/>
         public Message GetBits(int amount, out ushort bitfield)
         {
+            if (UnreadBits < amount)
+            {
+                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(BitfieldName, $"{default(ushort)}"));
+                bitfield = default;
+                return this;
+            }
+
             PeekBits(amount, readBit, out bitfield);
             readBit += amount;
             return this;
@@ -536,6 +550,13 @@ namespace Riptide
         /// <inheritdoc cref="GetBits(int, out byte)"/>
         public Message GetBits(int amount, out uint bitfield)
         {
+            if (UnreadBits < amount)
+            {
+                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(BitfieldName, $"{default(uint)}"));
+                bitfield = default;
+                return this;
+            }
+
             PeekBits(amount, readBit, out bitfield);
             readBit += amount;
             return this;
@@ -544,6 +565,13 @@ namespace Riptide
         /// <inheritdoc cref="GetBits(int, out byte)"/>
         public Message GetBits(int amount, out ulong bitfield)
         {
+            if (UnreadBits < amount)
+            {
+                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(BitfieldName, $"{default(ulong)}"));
+                bitfield = default;
+                return this;
+            }
+
             PeekBits(amount, readBit, out bitfield);
             readBit += amount;
             return this;
