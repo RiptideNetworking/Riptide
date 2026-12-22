@@ -27,6 +27,14 @@ namespace Riptide.Tests
             return received;
         }
 
+        /// <summary>Feeds an RTT sample to the connection the same way a received heartbeat does, so it is smoothed as usual.</summary>
+        /// <param name="connection">The connection to update.</param>
+        /// <param name="rtt">The RTT sample, in milliseconds.</param>
+        private static void ReportRtt(Connection connection, short rtt)
+        {
+            typeof(Connection).GetProperty(nameof(Connection.RTT)).GetSetMethod(true).Invoke(connection, new object[] { rtt });
+        }
+
         [Fact]
         public void ReliableMessagesArriveOnACleanLink()
         {
@@ -84,6 +92,29 @@ namespace Riptide.Tests
 
                 Assert.Equal(20, received.Count);
                 Assert.Equal(Enumerable.Range(0, 20), received.OrderBy(value => value));
+            }
+        }
+
+        /// <summary>A retry which comes due within half an RTT of the last send is pushed back rather than sent. A jump in RTT
+        /// between a send and its first retry forces that, and the pushed back retry still has to resend the lost message.</summary>
+        [Fact]
+        public void LostMessagesAreStillResentAfterAnRttSpike()
+        {
+            using (TestPair pair = new TestPair().Connect())
+            {
+                List<int> received = CollectServerPayloads(pair);
+                Connection connection = pair.ClientToServer;
+                ReportRtt(connection, 2); // Low enough that the first retry comes due after the 10ms minimum
+
+                int reliableCount = 0;
+                pair.Link.DropToServer = (index, header) => header == MessageHeader.Reliable && reliableCount++ == 0;
+
+                connection.Send(Message.Create(MessageSendMode.Reliable, TestMessageId).AddInt(0));
+                ReportRtt(connection, 600); // Like a heartbeat measured across a frame hitch
+
+                pair.PumpUntil(() => received.Count == 1, maxRounds: 400, sleepMs: 2);
+
+                Assert.Equal(new[] { 0 }, received);
             }
         }
 

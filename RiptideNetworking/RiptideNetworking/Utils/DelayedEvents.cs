@@ -19,22 +19,22 @@ namespace Riptide.Utils
     {
         /// <summary>The message to resend.</summary>
         private readonly PendingMessage message;
-        /// <summary>The time at which the resend event was queued.</summary>
-        private readonly long initiatedAtTime;
+        /// <summary>The message's <see cref="PendingMessage.LastSendTime"/> when the event was queued.</summary>
+        private readonly long sendTime;
 
         /// <summary>Initializes the event.</summary>
         /// <param name="message">The message to resend.</param>
-        /// <param name="initiatedAtTime">The time at which the resend event was queued.</param>
-        public ResendEvent(PendingMessage message, long initiatedAtTime)
+        /// <param name="sendTime">The message's <see cref="PendingMessage.LastSendTime"/>. The event does nothing if the message is sent again before it runs.</param>
+        public ResendEvent(PendingMessage message, long sendTime)
         {
             this.message = message;
-            this.initiatedAtTime = initiatedAtTime;
+            this.sendTime = sendTime;
         }
 
         /// <inheritdoc/>
         public override void Invoke()
         {
-            if (initiatedAtTime == message.LastSendTime) // If this isn't the case then the message has been resent already
+            if (sendTime == message.LastSendTime) // If this isn't the case then the message has been resent already
                 message.RetrySend();
         }
     }
