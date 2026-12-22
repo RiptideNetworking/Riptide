@@ -7,6 +7,7 @@ using Riptide.Transports;
 using Riptide.Utils;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -87,6 +88,15 @@ namespace Riptide
         /// <summary>A pool of reusable message instances.</summary>
         private static readonly List<Message> pool = new List<Message>(InstancesPerPeer * 2);
 
+        /// <summary>Whether retrieving a value which requires more bits than remain unread should throw an <see cref="EndOfStreamException"/> instead of logging an error and returning a default value.</summary>
+        /// <remarks>
+        ///   This is intended for catching mismatched reads and writes during development, as the exception's stack trace
+        ///   points right to the problematic read. However, do <i>not</i> leave this enabled in a release build—any peer on
+        ///   the other end of a connection can cause an over-read by sending a message with fewer bytes than expected, so it
+        ///   allows a malicious client to trigger an exception (and the allocations that come with one) for each such message.
+        /// </remarks>
+        public static bool ThrowOnOverRead { get; set; }
+
         static Message() => UpdateSizes(DefaultMaxPayloadSize);
 
         /// <summary>Sets <see cref="MaxSize"/> and everything which is derived from it.</summary>
@@ -128,6 +138,8 @@ namespace Riptide
         private int readBit;
         /// <summary>The next bit to be written.</summary>
         private int writeBit;
+        /// <summary>Whether an attempt has been made to retrieve a value which required more bits than remained unread.</summary>
+        private bool hasOverRead;
 
         /// <summary>Initializes a reusable <see cref="Message"/> instance.</summary>
         private Message() => data = new ulong[maxArraySize];
@@ -219,6 +231,7 @@ namespace Riptide
             else
                 message = new Message();
 
+            message.hasOverRead = false;
             return message;
         }
 
@@ -384,7 +397,14 @@ namespace Riptide
         public Message SkipBits(int amount)
         {
             if (UnreadBits < amount)
-                RiptideLogger.Log(LogType.Error, $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to skip {amount}!");
+            {
+                bool shouldLog = RecordOverRead();
+                if (ThrowOnOverRead)
+                    throw new EndOfStreamException(NotEnoughBitsToSkipError(amount));
+
+                if (shouldLog)
+                    RiptideLogger.Log(LogType.Error, NotEnoughBitsToSkipError(amount));
+            }
 
             readBit += amount;
             return this;
@@ -522,7 +542,7 @@ namespace Riptide
         {
             if (UnreadBits < amount)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(BitfieldName, $"{default(byte)}"));
+                OverRead(BitfieldName, "0");
                 bitfield = default;
                 return this;
             }
@@ -537,7 +557,7 @@ namespace Riptide
         {
             if (UnreadBits < amount)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(BitfieldName, $"{default(ushort)}"));
+                OverRead(BitfieldName, "0");
                 bitfield = default;
                 return this;
             }
@@ -552,7 +572,7 @@ namespace Riptide
         {
             if (UnreadBits < amount)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(BitfieldName, $"{default(uint)}"));
+                OverRead(BitfieldName, "0");
                 bitfield = default;
                 return this;
             }
@@ -567,7 +587,7 @@ namespace Riptide
         {
             if (UnreadBits < amount)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(BitfieldName, $"{default(ulong)}"));
+                OverRead(BitfieldName, "0");
                 bitfield = default;
                 return this;
             }
@@ -665,7 +685,7 @@ namespace Riptide
         {
             if (UnreadBits < BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(ByteName, $"{default(byte)}"));
+                OverRead(ByteName, "0");
                 return default;
             }
 
@@ -680,7 +700,7 @@ namespace Riptide
         {
             if (UnreadBits < BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(SByteName, $"{default(sbyte)}"));
+                OverRead(SByteName, "0");
                 return default;
             }
 
@@ -854,7 +874,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, ByteName));
+                OverRead(amount, ByteName);
                 amount = UnreadBits / BitsPerByte;
             }
 
@@ -881,7 +901,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, SByteName));
+                OverRead(amount, SByteName);
                 amount = UnreadBits / BitsPerByte;
             }
 
@@ -912,7 +932,7 @@ namespace Riptide
         {
             if (UnreadBits < 1)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(BoolName, $"{default(bool)}"));
+                OverRead(BoolName, "False");
                 return default;
             }
 
@@ -973,7 +993,7 @@ namespace Riptide
         {
             if (UnreadBits < amount)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, BoolName));
+                OverRead(amount, BoolName);
                 amount = UnreadBits;
             }
 
@@ -1015,7 +1035,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(short) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(ShortName, $"{default(short)}"));
+                OverRead(ShortName, "0");
                 return default;
             }
 
@@ -1030,7 +1050,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(ushort) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(UShortName, $"{default(ushort)}"));
+                OverRead(UShortName, "0");
                 return default;
             }
 
@@ -1145,7 +1165,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(short) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, ShortName));
+                OverRead(amount, ShortName);
                 amount = UnreadBits / (sizeof(short) * BitsPerByte);
             }
 
@@ -1164,7 +1184,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(ushort) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, UShortName));
+                OverRead(amount, UShortName);
                 amount = UnreadBits / (sizeof(ushort) * BitsPerByte);
             }
 
@@ -1209,7 +1229,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(int) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(IntName, $"{default(int)}"));
+                OverRead(IntName, "0");
                 return default;
             }
 
@@ -1224,7 +1244,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(uint) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(UIntName, $"{default(uint)}"));
+                OverRead(UIntName, "0");
                 return default;
             }
 
@@ -1339,7 +1359,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(int) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, IntName));
+                OverRead(amount, IntName);
                 amount = UnreadBits / (sizeof(int) * BitsPerByte);
             }
 
@@ -1358,7 +1378,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(uint) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, UIntName));
+                OverRead(amount, UIntName);
                 amount = UnreadBits / (sizeof(uint) * BitsPerByte);
             }
 
@@ -1403,7 +1423,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(long) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(LongName, $"{default(long)}"));
+                OverRead(LongName, "0");
                 return default;
             }
 
@@ -1418,7 +1438,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(ulong) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(ULongName, $"{default(ulong)}"));
+                OverRead(ULongName, "0");
                 return default;
             }
 
@@ -1533,7 +1553,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(long) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, LongName));
+                OverRead(amount, LongName);
                 amount = UnreadBits / (sizeof(long) * BitsPerByte);
             }
 
@@ -1552,7 +1572,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(ulong) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, ULongName));
+                OverRead(amount, ULongName);
                 amount = UnreadBits / (sizeof(ulong) * BitsPerByte);
             }
 
@@ -1584,7 +1604,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(float) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(FloatName, $"{default(float)}"));
+                OverRead(FloatName, "0");
                 return default;
             }
 
@@ -1650,7 +1670,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(float) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, FloatName));
+                OverRead(amount, FloatName);
                 amount = UnreadBits / (sizeof(float) * BitsPerByte);
             }
 
@@ -1682,7 +1702,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(double) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(DoubleName, $"{default(double)}"));
+                OverRead(DoubleName, "0");
                 return default;
             }
 
@@ -1748,7 +1768,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(double) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, DoubleName));
+                OverRead(amount, DoubleName);
                 amount = UnreadBits / (sizeof(double) * BitsPerByte);
             }
 
@@ -1777,7 +1797,7 @@ namespace Riptide
             int length = (int)GetVarULong(); // Get the length of the string (in bytes, NOT characters)
             if (UnreadBits < length * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(StringName, "shortened string"));
+                OverRead(StringName, "shortened string");
                 length = UnreadBits / BitsPerByte;
             }
 
@@ -2049,13 +2069,48 @@ namespace Riptide
         /// <summary>The name of a bitfield value.</summary>
         private const string BitfieldName    = "bitfield";
 
+        /// <summary>Handles an attempt to retrieve a value which requires more bits than remain unread.</summary>
+        /// <param name="valueName">The name of the value type for which the retrieval attempt failed.</param>
+        /// <param name="defaultReturn">Text describing the value which will be returned instead.</param>
+        /// <exception cref="EndOfStreamException"><see cref="ThrowOnOverRead"/> is enabled.</exception>
+        private void OverRead(string valueName, string defaultReturn)
+        {
+            bool shouldLog = RecordOverRead();
+            if (ThrowOnOverRead)
+                throw new EndOfStreamException(NotEnoughBitsError(valueName));
+
+            if (shouldLog)
+                RiptideLogger.Log(LogType.Error, $"{NotEnoughBitsError(valueName)} Returning {defaultReturn}.");
+        }
+        /// <summary>Handles an attempt to retrieve an array of values which requires more bits than remain unread.</summary>
+        /// <param name="arrayLength">The expected length of the array.</param>
+        /// <param name="valueName">The name of the value type for which the retrieval attempt failed.</param>
+        /// <exception cref="EndOfStreamException"><see cref="ThrowOnOverRead"/> is enabled.</exception>
+        private void OverRead(int arrayLength, string valueName)
+        {
+            bool shouldLog = RecordOverRead();
+            if (ThrowOnOverRead)
+                throw new EndOfStreamException(NotEnoughBitsError(arrayLength, valueName));
+
+            if (shouldLog)
+                RiptideLogger.Log(LogType.Error, $"{NotEnoughBitsError(arrayLength, valueName)} Returned array will contain default elements.");
+        }
+
+        /// <summary>Records an over-read.</summary>
+        /// <returns>Whether the over-read should be logged. Only a message's first over-read is, as any that follow usually share the same cause.</returns>
+        private bool RecordOverRead()
+        {
+            bool isFirst = !hasOverRead;
+            hasOverRead = true;
+            return isFirst && RiptideLogger.IsErrorLoggingEnabled;
+        }
+
         /// <summary>Constructs an error message for when a message contains insufficient unread bits to retrieve a certain value.</summary>
         /// <param name="valueName">The name of the value type for which the retrieval attempt failed.</param>
-        /// <param name="defaultReturn">Text describing the value which will be returned.</param>
         /// <returns>The error message.</returns>
-        private string NotEnoughBitsError(string valueName, string defaultReturn)
+        private string NotEnoughBitsError(string valueName)
         {
-            return $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to retrieve a value of type '{valueName}'! Returning {defaultReturn}.";
+            return $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to retrieve a value of type '{valueName}'!";
         }
         /// <summary>Constructs an error message for when a message contains insufficient unread bits to retrieve an array of values.</summary>
         /// <param name="arrayLength">The expected length of the array.</param>
@@ -2063,7 +2118,14 @@ namespace Riptide
         /// <returns>The error message.</returns>
         private string NotEnoughBitsError(int arrayLength, string valueName)
         {
-            return $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to retrieve {arrayLength} {Helper.CorrectForm(arrayLength, valueName)}! Returned array will contain default elements.";
+            return $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to retrieve {arrayLength} {Helper.CorrectForm(arrayLength, valueName)}!";
+        }
+        /// <summary>Constructs an error message for when a message contains insufficient unread bits to skip a certain amount.</summary>
+        /// <param name="amount">The number of bits which were attempted to be skipped.</param>
+        /// <returns>The error message.</returns>
+        private string NotEnoughBitsToSkipError(int amount)
+        {
+            return $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to skip {amount}!";
         }
 
         /// <summary>Constructs an error message for when a number of retrieved values do not fit inside the bounds of the provided array.</summary>

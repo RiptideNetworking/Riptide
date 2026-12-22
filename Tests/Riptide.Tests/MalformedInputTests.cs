@@ -1,4 +1,6 @@
 ﻿using Riptide.Tests.Infrastructure;
+using System.IO;
+using System.Linq;
 using Xunit;
 
 namespace Riptide.Tests
@@ -67,6 +69,84 @@ namespace Riptide.Tests
             message.Release();
         }
 
+        /// <summary>Over-reads after the first are almost always a knock-on effect of it, so logging each one would
+        /// only add allocations. A message taken from the pool starts with a clean slate.</summary>
+        [Fact]
+        public void OnlyAMessagesFirstOverReadIsLogged()
+        {
+            int loggedBefore = TestHelper.LoggedWarningsAndErrors.Count;
+
+            Message message = Message.Create(MessageSendMode.Reliable);
+            message.GetInt();
+            message.GetString();
+            message.GetBytes(4);
+            message.SkipBits(3);
+            message.Release();
+
+            Assert.Equal(loggedBefore + 1, TestHelper.LoggedWarningsAndErrors.Count);
+
+            message = Message.Create(MessageSendMode.Reliable);
+            message.GetInt();
+            message.Release();
+
+            Assert.Equal(loggedBefore + 2, TestHelper.LoggedWarningsAndErrors.Count);
+        }
+
+        [Fact]
+        public void ThrowOnOverReadThrowsInsteadOfReturningDefaults()
+        {
+            Message.ThrowOnOverRead = true;
+            try
+            {
+                Message message = Message.Create(MessageSendMode.Reliable);
+                message.AddByte(1);
+
+                Assert.Equal(1, message.GetByte());
+                Assert.Throws<EndOfStreamException>(() => message.GetInt());
+                Assert.Throws<EndOfStreamException>(() => message.GetString());
+                Assert.Throws<EndOfStreamException>(() => message.GetBits(3, out byte _));
+                Assert.Throws<EndOfStreamException>(() => message.SkipBits(1));
+
+                message.Release();
+            }
+            finally
+            {
+                Message.ThrowOnOverRead = false;
+            }
+        }
+
+        /// <summary>An over-read in the application's own code throws from that code, where Riptide catches and logs
+        /// it like any other exception thrown by a subscriber, so the peer keeps running.</summary>
+        [Fact]
+        public void ThrowOnOverReadInASubscriberIsCaughtAndLogged()
+        {
+            Message.ThrowOnOverRead = true;
+            try
+            {
+                using (TestPair pair = new TestPair().Connect())
+                {
+                    int received = 0;
+                    pair.Server.MessageReceived += (sender, e) =>
+                    {
+                        received++;
+                        e.Message.GetInt();
+                    };
+
+                    int loggedBefore = TestHelper.LoggedWarningsAndErrors.Count;
+                    pair.ClientToServer.Send(Message.Create(MessageSendMode.Unreliable, 1));
+                    pair.Pump(4);
+
+                    Assert.Equal(1, received);
+                    Assert.Contains(TestHelper.LoggedWarningsAndErrors.Skip(loggedBefore), log => log.Contains(nameof(EndOfStreamException)));
+                    Assert.True(pair.Client.IsConnected);
+                }
+            }
+            finally
+            {
+                Message.ThrowOnOverRead = false;
+            }
+        }
+
         /// <summary>A packet too short to hold the sequencing data its header promises is dropped instead of being
         /// read out of bounds. Notify and reliable both carry sequencing data, so a lone header byte is not enough.</summary>
         [Fact]
@@ -94,11 +174,11 @@ namespace Riptide.Tests
             }
         }
 
-        /// <summary>An unreliable header takes up only part of the first byte and is followed by nothing mandatory,
-        /// so a single byte is a complete empty message rather than a truncated one. It reaches the application with
-        /// a message ID of zero, which is worth knowing when IDs are dispatched on.</summary>
+        /// <summary>Unreliable messages always carry a message ID, so a lone header byte is malformed. Like any other
+        /// read past the end of a message, the missing ID is logged and read as a default, so the message reaches the
+        /// application with an ID of zero.</summary>
         [Fact]
-        public void AHeaderOnlyUnreliablePacketIsAValidEmptyMessage()
+        public void AnUnreliablePacketMissingItsMessageIdIsHandledAsIdZero()
         {
             using (TestPair pair = new TestPair().Connect())
             {
