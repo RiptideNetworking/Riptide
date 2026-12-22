@@ -1,6 +1,9 @@
 ﻿using Riptide.Tests.Infrastructure;
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Xunit;
 
 namespace Riptide.Tests
@@ -193,6 +196,206 @@ namespace Riptide.Tests
                 Assert.Equal((ushort)0, receivedId);
                 Assert.True(pair.Client.IsConnected);
             }
+        }
+
+        /// <summary>The number of bytes which follow the length prefix in the messages built by <see cref="CreateWithLengthPrefix"/>.</summary>
+        private const int PayloadBytes = 16;
+        /// <summary>The number of bits which follow the length prefix in the messages built by <see cref="CreateWithLengthPrefix"/>.</summary>
+        private const int PayloadBits = PayloadBytes * 8;
+        /// <summary>A generous upper bound on what reading one length-prefixed value from a <see cref="PayloadBytes"/>
+        /// byte payload should allocate. Trusting a hostile length would allocate gigabytes.</summary>
+        private const long MaxAllocatedBytes = 64 * 1024;
+
+        /// <summary>Lengths a peer could claim: one far too large, one which overflows an <see cref="int"/> once it is
+        /// converted to bits, one which turns negative when cast to an <see cref="int"/>, and the largest a varint holds.</summary>
+        private static readonly ulong[] HostileLengths = { int.MaxValue, 0x2000_0001, 1UL << 31, ulong.MaxValue };
+
+        /// <summary>Every getter which reads its array length off the wire, along with the fewest bits each element
+        /// can occupy.</summary>
+        private static readonly Dictionary<string, (int MinElementBits, Func<Message, Array> Get)> ArrayGetters = new Dictionary<string, (int, Func<Message, Array>)>
+        {
+            ["Bytes"] = (8, message => message.GetBytes()),
+            ["SBytes"] = (8, message => message.GetSBytes()),
+            ["Bools"] = (1, message => message.GetBools()),
+            ["Shorts"] = (16, message => message.GetShorts()),
+            ["UShorts"] = (16, message => message.GetUShorts()),
+            ["Ints"] = (32, message => message.GetInts()),
+            ["UInts"] = (32, message => message.GetUInts()),
+            ["Longs"] = (64, message => message.GetLongs()),
+            ["ULongs"] = (64, message => message.GetULongs()),
+            ["Floats"] = (32, message => message.GetFloats()),
+            ["Doubles"] = (64, message => message.GetDoubles()),
+            ["Strings"] = (8, message => message.GetStrings()),
+            ["Serializables"] = (1, message => message.GetSerializables<ByteSerializable>()),
+        };
+
+        /// <summary>Every array getter paired with every hostile length.</summary>
+        public static IEnumerable<object[]> ArrayGetterCases =>
+            from getter in ArrayGetters.Keys
+            from length in HostileLengths
+            select new object[] { getter, length };
+
+        /// <summary>Every hostile length.</summary>
+        public static IEnumerable<object[]> HostileLengthCases => HostileLengths.Select(length => new object[] { length });
+
+        /// <summary>Every array getter.</summary>
+        public static IEnumerable<object[]> ArrayGetterNames => ArrayGetters.Keys.Select(getter => new object[] { getter });
+
+        /// <summary>A length read off the wire is capped at what the unread bits could hold, so a hostile one can neither
+        /// force a huge allocation nor throw from an overflowing cast. The data that is there is still read.</summary>
+        [Theory]
+        [MemberData(nameof(ArrayGetterCases))]
+        public void AHostileArrayLengthIsCappedAtWhatTheUnreadBitsCouldHold(string getter, ulong claimedLength)
+        {
+            (int minElementBits, Func<Message, Array> get) = ArrayGetters[getter];
+            Message message = CreateWithLengthPrefix(claimedLength, CountingPayload());
+            int loggedBefore = TestHelper.LoggedWarningsAndErrors.Count;
+
+            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            Array array = get(message);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+            Assert.InRange(array.Length, 0, PayloadBits / minElementBits);
+            Assert.InRange(allocated, 0, MaxAllocatedBytes);
+            Assert.Equal(0, message.UnreadBits);
+            Assert.Equal(loggedBefore + 1, TestHelper.LoggedWarningsAndErrors.Count);
+
+            message.Release();
+        }
+
+        /// <summary>Fixed-size elements are read until the unread bits run out, so the capped array holds exactly what
+        /// was sent.</summary>
+        [Theory]
+        [MemberData(nameof(HostileLengthCases))]
+        public void AHostileByteArrayLengthStillYieldsTheBytesThatWereSent(ulong claimedLength)
+        {
+            byte[] payload = CountingPayload();
+            Message message = CreateWithLengthPrefix(claimedLength, payload);
+
+            Assert.Equal(payload, message.GetBytes());
+
+            message.Release();
+        }
+
+        /// <summary>Overloads which fill a caller's array read the same capped length, so a hostile one neither throws
+        /// from the array bounds check nor from a negative copy length.</summary>
+        [Theory]
+        [MemberData(nameof(HostileLengthCases))]
+        public void AHostileLengthDoesNotThrowWhenFillingAnExistingArray(ulong claimedLength)
+        {
+            byte[] payload = CountingPayload();
+            Message message = CreateWithLengthPrefix(claimedLength, payload);
+            byte[] array = new byte[PayloadBytes * 2];
+
+            message.GetBytes(array);
+
+            Assert.Equal(payload, array.Take(PayloadBytes));
+            Assert.All(array.Skip(PayloadBytes), value => Assert.Equal(0, value));
+
+            message.Release();
+        }
+
+        /// <summary>A string's byte count comes off the wire too. Converting a large one to bits used to overflow and
+        /// slip past the check on the unread bits.</summary>
+        [Theory]
+        [MemberData(nameof(HostileLengthCases))]
+        public void AHostileStringLengthYieldsTheBytesThatWereSent(ulong claimedLength)
+        {
+            Message message = CreateWithLengthPrefix(claimedLength, Encoding.UTF8.GetBytes("riptide"));
+            int loggedBefore = TestHelper.LoggedWarningsAndErrors.Count;
+
+            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            string value = message.GetString();
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+            Assert.Equal("riptide", value);
+            Assert.InRange(allocated, 0, MaxAllocatedBytes);
+            Assert.Equal(loggedBefore + 1, TestHelper.LoggedWarningsAndErrors.Count);
+
+            message.Release();
+        }
+
+        [Theory]
+        [MemberData(nameof(ArrayGetterNames))]
+        public void ThrowOnOverReadThrowsForAHostileArrayLength(string getter)
+        {
+            Message.ThrowOnOverRead = true;
+            try
+            {
+                Message message = CreateWithLengthPrefix(int.MaxValue, CountingPayload());
+
+                Assert.Throws<EndOfStreamException>(() => ArrayGetters[getter].Get(message));
+
+                message.Release();
+            }
+            finally
+            {
+                Message.ThrowOnOverRead = false;
+            }
+        }
+
+        [Fact]
+        public void ThrowOnOverReadThrowsForAHostileStringLength()
+        {
+            Message.ThrowOnOverRead = true;
+            try
+            {
+                Message message = CreateWithLengthPrefix(int.MaxValue, Encoding.UTF8.GetBytes("riptide"));
+
+                Assert.Throws<EndOfStreamException>(() => message.GetString());
+
+                message.Release();
+            }
+            finally
+            {
+                Message.ThrowOnOverRead = false;
+            }
+        }
+
+        /// <summary>A length which exactly fills the unread bits is legitimate and must not count as an over-read.</summary>
+        [Fact]
+        public void ALengthWhichExactlyFillsTheUnreadBitsIsNotAnOverRead()
+        {
+            Message message = Message.Create();
+            message.AddBytes(CountingPayload());
+            message.AddBools(new bool[7]);
+            int loggedBefore = TestHelper.LoggedWarningsAndErrors.Count;
+
+            Assert.Equal(CountingPayload(), message.GetBytes());
+            Assert.Equal(7, message.GetBools().Length);
+            Assert.Equal(loggedBefore, TestHelper.LoggedWarningsAndErrors.Count);
+
+            message.Release();
+        }
+
+        /// <summary>Creates a message which holds <paramref name="claimedLength"/> as a length prefix, followed by
+        /// <paramref name="payload"/>.</summary>
+        /// <param name="claimedLength">The length to write as the prefix.</param>
+        /// <param name="payload">The bytes to write after the prefix.</param>
+        /// <returns>The message.</returns>
+        private static Message CreateWithLengthPrefix(ulong claimedLength, byte[] payload)
+        {
+            Message message = Message.Create();
+            message.AddVarULong(claimedLength);
+            message.AddBytes(payload, includeLength: false);
+            return message;
+        }
+
+        /// <summary>Creates a <see cref="PayloadBytes"/> byte payload holding 1, 2, 3 and so on.</summary>
+        /// <returns>The payload.</returns>
+        private static byte[] CountingPayload() => Enumerable.Range(1, PayloadBytes).Select(value => (byte)value).ToArray();
+
+        /// <summary>A serializable which occupies a single byte.</summary>
+        private struct ByteSerializable : IMessageSerializable
+        {
+            /// <summary>The serialized value.</summary>
+            private byte value;
+
+            /// <inheritdoc/>
+            public void Serialize(Message message) => message.AddByte(value);
+
+            /// <inheritdoc/>
+            public void Deserialize(Message message) => value = message.GetByte();
         }
     }
 }
