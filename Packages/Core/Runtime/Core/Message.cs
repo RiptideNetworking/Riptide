@@ -7,6 +7,7 @@ using Riptide.Transports;
 using Riptide.Utils;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -87,6 +88,15 @@ namespace Riptide
         /// <summary>A pool of reusable message instances.</summary>
         private static readonly List<Message> pool = new List<Message>(InstancesPerPeer * 2);
 
+        /// <summary>Whether retrieving a value which requires more bits than remain unread should throw an <see cref="EndOfStreamException"/> instead of logging an error and returning a default value.</summary>
+        /// <remarks>
+        ///   This is intended for catching mismatched reads and writes during development, as the exception's stack trace
+        ///   points right to the problematic read. However, do <i>not</i> leave this enabled in a release build—any peer on
+        ///   the other end of a connection can cause an over-read by sending a message with fewer bytes than expected, so it
+        ///   allows a malicious client to trigger an exception (and the allocations that come with one) for each such message.
+        /// </remarks>
+        public static bool ThrowOnOverRead { get; set; }
+
         static Message() => UpdateSizes(DefaultMaxPayloadSize);
 
         /// <summary>Sets <see cref="MaxSize"/> and everything which is derived from it.</summary>
@@ -128,6 +138,8 @@ namespace Riptide
         private int readBit;
         /// <summary>The next bit to be written.</summary>
         private int writeBit;
+        /// <summary>Whether an attempt has been made to retrieve a value which required more bits than remained unread.</summary>
+        private bool hasOverRead;
 
         /// <summary>Initializes a reusable <see cref="Message"/> instance.</summary>
         private Message() => data = new ulong[maxArraySize];
@@ -219,6 +231,7 @@ namespace Riptide
             else
                 message = new Message();
 
+            message.hasOverRead = false;
             return message;
         }
 
@@ -383,8 +396,8 @@ namespace Riptide
         /// <returns>The message instance.</returns>
         public Message SkipBits(int amount)
         {
-            if (UnreadBits < amount)
-                RiptideLogger.Log(LogType.Error, $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to skip {amount}!");
+            if (UnreadBits < amount && RecordOverRead())
+                ReportOverRead(NotEnoughBitsToSkipError(amount));
 
             readBit += amount;
             return this;
@@ -520,6 +533,13 @@ namespace Riptide
         /// <returns>The messages that the bits were retrieved from.</returns>
         public Message GetBits(int amount, out byte bitfield)
         {
+            if (UnreadBits < amount)
+            {
+                OverRead(BitfieldName, "0");
+                bitfield = default;
+                return this;
+            }
+
             PeekBits(amount, readBit, out bitfield);
             readBit += amount;
             return this;
@@ -528,6 +548,13 @@ namespace Riptide
         /// <inheritdoc cref="GetBits(int, out byte)"/>
         public Message GetBits(int amount, out ushort bitfield)
         {
+            if (UnreadBits < amount)
+            {
+                OverRead(BitfieldName, "0");
+                bitfield = default;
+                return this;
+            }
+
             PeekBits(amount, readBit, out bitfield);
             readBit += amount;
             return this;
@@ -536,6 +563,13 @@ namespace Riptide
         /// <inheritdoc cref="GetBits(int, out byte)"/>
         public Message GetBits(int amount, out uint bitfield)
         {
+            if (UnreadBits < amount)
+            {
+                OverRead(BitfieldName, "0");
+                bitfield = default;
+                return this;
+            }
+
             PeekBits(amount, readBit, out bitfield);
             readBit += amount;
             return this;
@@ -544,6 +578,13 @@ namespace Riptide
         /// <inheritdoc cref="GetBits(int, out byte)"/>
         public Message GetBits(int amount, out ulong bitfield)
         {
+            if (UnreadBits < amount)
+            {
+                OverRead(BitfieldName, "0");
+                bitfield = default;
+                return this;
+            }
+
             PeekBits(amount, readBit, out bitfield);
             readBit += amount;
             return this;
@@ -602,6 +643,24 @@ namespace Riptide
 
             return value;
         }
+
+        /// <summary>Retrieves an array or string length from the message, capped at the number of elements that its unread bits could hold.</summary>
+        /// <param name="minElementBits">The fewest bits that a single element can occupy. Serializables may write nothing at all, so they use 1 to keep the length bounded.</param>
+        /// <param name="valueName">The name of the element type.</param>
+        /// <returns>The length that was retrieved, or the capped length if it called for more elements than the unread bits could hold.</returns>
+        /// <remarks>The length comes from the sender, so trusting it would let a peer force huge allocations.</remarks>
+        private int GetLength(int minElementBits, string valueName)
+        {
+            ulong length = GetVarULong();
+            int maxLength = Math.Max(UnreadBits, 0) / minElementBits;
+            if (length <= (ulong)maxLength)
+                return (int)length;
+
+            if (RecordOverRead())
+                ReportOverRead(LengthTooLargeError(length, valueName), $"Retrieving at most {maxLength} instead.");
+
+            return maxLength;
+        }
         #endregion
 
         #region Byte & SByte
@@ -637,7 +696,7 @@ namespace Riptide
         {
             if (UnreadBits < BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(ByteName, $"{default(byte)}"));
+                OverRead(ByteName, "0");
                 return default;
             }
 
@@ -652,7 +711,7 @@ namespace Riptide
         {
             if (UnreadBits < BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(SByteName, $"{default(sbyte)}"));
+                OverRead(SByteName, "0");
                 return default;
             }
 
@@ -764,7 +823,7 @@ namespace Riptide
 
         /// <summary>Retrieves a <see cref="byte"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public byte[] GetBytes() => GetBytes((int)GetVarULong());
+        public byte[] GetBytes() => GetBytes(GetLength(BitsPerByte, ByteName));
         /// <summary>Retrieves a <see cref="byte"/> array from the message.</summary>
         /// <param name="amount">The amount of bytes to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -777,7 +836,7 @@ namespace Riptide
         /// <summary>Populates a <see cref="byte"/> array with bytes retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetBytes(byte[] intoArray, int startIndex = 0) => GetBytes((int)GetVarULong(), intoArray, startIndex);
+        public void GetBytes(byte[] intoArray, int startIndex = 0) => GetBytes(GetLength(BitsPerByte, ByteName), intoArray, startIndex);
         /// <summary>Populates a <see cref="byte"/> array with bytes retrieved from the message.</summary>
         /// <param name="amount">The amount of bytes to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -792,7 +851,7 @@ namespace Riptide
 
         /// <summary>Retrieves an <see cref="sbyte"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public sbyte[] GetSBytes() => GetSBytes((int)GetVarULong());
+        public sbyte[] GetSBytes() => GetSBytes(GetLength(BitsPerByte, SByteName));
         /// <summary>Retrieves an <see cref="sbyte"/> array from the message.</summary>
         /// <param name="amount">The amount of sbytes to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -805,7 +864,7 @@ namespace Riptide
         /// <summary>Populates a <see cref="sbyte"/> array with bytes retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating <paramref name="intoArray"/>.</param>
-        public void GetSBytes(sbyte[] intoArray, int startIndex = 0) => GetSBytes((int)GetVarULong(), intoArray, startIndex);
+        public void GetSBytes(sbyte[] intoArray, int startIndex = 0) => GetSBytes(GetLength(BitsPerByte, SByteName), intoArray, startIndex);
         /// <summary>Populates a <see cref="sbyte"/> array with bytes retrieved from the message.</summary>
         /// <param name="amount">The amount of sbytes to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -826,7 +885,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, ByteName));
+                OverRead(amount, ByteName);
                 amount = UnreadBits / BitsPerByte;
             }
 
@@ -853,7 +912,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, SByteName));
+                OverRead(amount, SByteName);
                 amount = UnreadBits / BitsPerByte;
             }
 
@@ -884,7 +943,7 @@ namespace Riptide
         {
             if (UnreadBits < 1)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(BoolName, $"{default(bool)}"));
+                OverRead(BoolName, "False");
                 return default;
             }
 
@@ -911,7 +970,7 @@ namespace Riptide
 
         /// <summary>Retrieves a <see cref="bool"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public bool[] GetBools() => GetBools((int)GetVarULong());
+        public bool[] GetBools() => GetBools(GetLength(1, BoolName));
         /// <summary>Retrieves a <see cref="bool"/> array from the message.</summary>
         /// <param name="amount">The amount of bools to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -924,7 +983,7 @@ namespace Riptide
         /// <summary>Populates a <see cref="bool"/> array with bools retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetBools(bool[] intoArray, int startIndex = 0) => GetBools((int)GetVarULong(), intoArray, startIndex);
+        public void GetBools(bool[] intoArray, int startIndex = 0) => GetBools(GetLength(1, BoolName), intoArray, startIndex);
         /// <summary>Populates a <see cref="bool"/> array with bools retrieved from the message.</summary>
         /// <param name="amount">The amount of bools to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -945,7 +1004,7 @@ namespace Riptide
         {
             if (UnreadBits < amount)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, BoolName));
+                OverRead(amount, BoolName);
                 amount = UnreadBits;
             }
 
@@ -987,7 +1046,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(short) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(ShortName, $"{default(short)}"));
+                OverRead(ShortName, "0");
                 return default;
             }
 
@@ -1002,7 +1061,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(ushort) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(UShortName, $"{default(ushort)}"));
+                OverRead(UShortName, "0");
                 return default;
             }
 
@@ -1055,7 +1114,7 @@ namespace Riptide
 
         /// <summary>Retrieves a <see cref="short"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public short[] GetShorts() => GetShorts((int)GetVarULong());
+        public short[] GetShorts() => GetShorts(GetLength(sizeof(short) * BitsPerByte, ShortName));
         /// <summary>Retrieves a <see cref="short"/> array from the message.</summary>
         /// <param name="amount">The amount of shorts to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -1068,7 +1127,7 @@ namespace Riptide
         /// <summary>Populates a <see cref="short"/> array with shorts retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetShorts(short[] intoArray, int startIndex = 0) => GetShorts((int)GetVarULong(), intoArray, startIndex);
+        public void GetShorts(short[] intoArray, int startIndex = 0) => GetShorts(GetLength(sizeof(short) * BitsPerByte, ShortName), intoArray, startIndex);
         /// <summary>Populates a <see cref="short"/> array with shorts retrieved from the message.</summary>
         /// <param name="amount">The amount of shorts to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -1083,7 +1142,7 @@ namespace Riptide
 
         /// <summary>Retrieves a <see cref="ushort"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public ushort[] GetUShorts() => GetUShorts((int)GetVarULong());
+        public ushort[] GetUShorts() => GetUShorts(GetLength(sizeof(ushort) * BitsPerByte, UShortName));
         /// <summary>Retrieves a <see cref="ushort"/> array from the message.</summary>
         /// <param name="amount">The amount of ushorts to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -1096,7 +1155,7 @@ namespace Riptide
         /// <summary>Populates a <see cref="ushort"/> array with ushorts retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetUShorts(ushort[] intoArray, int startIndex = 0) => GetUShorts((int)GetVarULong(), intoArray, startIndex);
+        public void GetUShorts(ushort[] intoArray, int startIndex = 0) => GetUShorts(GetLength(sizeof(ushort) * BitsPerByte, UShortName), intoArray, startIndex);
         /// <summary>Populates a <see cref="ushort"/> array with ushorts retrieved from the message.</summary>
         /// <param name="amount">The amount of ushorts to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -1117,7 +1176,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(short) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, ShortName));
+                OverRead(amount, ShortName);
                 amount = UnreadBits / (sizeof(short) * BitsPerByte);
             }
 
@@ -1136,7 +1195,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(ushort) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, UShortName));
+                OverRead(amount, UShortName);
                 amount = UnreadBits / (sizeof(ushort) * BitsPerByte);
             }
 
@@ -1181,7 +1240,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(int) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(IntName, $"{default(int)}"));
+                OverRead(IntName, "0");
                 return default;
             }
 
@@ -1196,7 +1255,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(uint) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(UIntName, $"{default(uint)}"));
+                OverRead(UIntName, "0");
                 return default;
             }
 
@@ -1249,7 +1308,7 @@ namespace Riptide
 
         /// <summary>Retrieves an <see cref="int"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public int[] GetInts() => GetInts((int)GetVarULong());
+        public int[] GetInts() => GetInts(GetLength(sizeof(int) * BitsPerByte, IntName));
         /// <summary>Retrieves an <see cref="int"/> array from the message.</summary>
         /// <param name="amount">The amount of ints to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -1262,7 +1321,7 @@ namespace Riptide
         /// <summary>Populates an <see cref="int"/> array with ints retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetInts(int[] intoArray, int startIndex = 0) => GetInts((int)GetVarULong(), intoArray, startIndex);
+        public void GetInts(int[] intoArray, int startIndex = 0) => GetInts(GetLength(sizeof(int) * BitsPerByte, IntName), intoArray, startIndex);
         /// <summary>Populates an <see cref="int"/> array with ints retrieved from the message.</summary>
         /// <param name="amount">The amount of ints to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -1277,7 +1336,7 @@ namespace Riptide
 
         /// <summary>Retrieves a <see cref="uint"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public uint[] GetUInts() => GetUInts((int)GetVarULong());
+        public uint[] GetUInts() => GetUInts(GetLength(sizeof(uint) * BitsPerByte, UIntName));
         /// <summary>Retrieves a <see cref="uint"/> array from the message.</summary>
         /// <param name="amount">The amount of uints to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -1290,7 +1349,7 @@ namespace Riptide
         /// <summary>Populates a <see cref="uint"/> array with uints retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetUInts(uint[] intoArray, int startIndex = 0) => GetUInts((int)GetVarULong(), intoArray, startIndex);
+        public void GetUInts(uint[] intoArray, int startIndex = 0) => GetUInts(GetLength(sizeof(uint) * BitsPerByte, UIntName), intoArray, startIndex);
         /// <summary>Populates a <see cref="uint"/> array with uints retrieved from the message.</summary>
         /// <param name="amount">The amount of uints to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -1311,7 +1370,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(int) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, IntName));
+                OverRead(amount, IntName);
                 amount = UnreadBits / (sizeof(int) * BitsPerByte);
             }
 
@@ -1330,7 +1389,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(uint) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, UIntName));
+                OverRead(amount, UIntName);
                 amount = UnreadBits / (sizeof(uint) * BitsPerByte);
             }
 
@@ -1375,7 +1434,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(long) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(LongName, $"{default(long)}"));
+                OverRead(LongName, "0");
                 return default;
             }
 
@@ -1390,7 +1449,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(ulong) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(ULongName, $"{default(ulong)}"));
+                OverRead(ULongName, "0");
                 return default;
             }
 
@@ -1443,7 +1502,7 @@ namespace Riptide
 
         /// <summary>Retrieves a <see cref="long"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public long[] GetLongs() => GetLongs((int)GetVarULong());
+        public long[] GetLongs() => GetLongs(GetLength(sizeof(long) * BitsPerByte, LongName));
         /// <summary>Retrieves a <see cref="long"/> array from the message.</summary>
         /// <param name="amount">The amount of longs to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -1456,7 +1515,7 @@ namespace Riptide
         /// <summary>Populates a <see cref="long"/> array with longs retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetLongs(long[] intoArray, int startIndex = 0) => GetLongs((int)GetVarULong(), intoArray, startIndex);
+        public void GetLongs(long[] intoArray, int startIndex = 0) => GetLongs(GetLength(sizeof(long) * BitsPerByte, LongName), intoArray, startIndex);
         /// <summary>Populates a <see cref="long"/> array with longs retrieved from the message.</summary>
         /// <param name="amount">The amount of longs to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -1471,7 +1530,7 @@ namespace Riptide
 
         /// <summary>Retrieves a <see cref="ulong"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public ulong[] GetULongs() => GetULongs((int)GetVarULong());
+        public ulong[] GetULongs() => GetULongs(GetLength(sizeof(ulong) * BitsPerByte, ULongName));
         /// <summary>Retrieves a <see cref="ulong"/> array from the message.</summary>
         /// <param name="amount">The amount of ulongs to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -1484,7 +1543,7 @@ namespace Riptide
         /// <summary>Populates a <see cref="ulong"/> array with ulongs retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetULongs(ulong[] intoArray, int startIndex = 0) => GetULongs((int)GetVarULong(), intoArray, startIndex);
+        public void GetULongs(ulong[] intoArray, int startIndex = 0) => GetULongs(GetLength(sizeof(ulong) * BitsPerByte, ULongName), intoArray, startIndex);
         /// <summary>Populates a <see cref="ulong"/> array with ulongs retrieved from the message.</summary>
         /// <param name="amount">The amount of ulongs to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -1505,7 +1564,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(long) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, LongName));
+                OverRead(amount, LongName);
                 amount = UnreadBits / (sizeof(long) * BitsPerByte);
             }
 
@@ -1524,7 +1583,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(ulong) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, ULongName));
+                OverRead(amount, ULongName);
                 amount = UnreadBits / (sizeof(ulong) * BitsPerByte);
             }
 
@@ -1556,7 +1615,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(float) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(FloatName, $"{default(float)}"));
+                OverRead(FloatName, "0");
                 return default;
             }
 
@@ -1588,7 +1647,7 @@ namespace Riptide
 
         /// <summary>Retrieves a <see cref="float"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public float[] GetFloats() => GetFloats((int)GetVarULong());
+        public float[] GetFloats() => GetFloats(GetLength(sizeof(float) * BitsPerByte, FloatName));
         /// <summary>Retrieves a <see cref="float"/> array from the message.</summary>
         /// <param name="amount">The amount of floats to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -1601,7 +1660,7 @@ namespace Riptide
         /// <summary>Populates a <see cref="float"/> array with floats retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetFloats(float[] intoArray, int startIndex = 0) => GetFloats((int)GetVarULong(), intoArray, startIndex);
+        public void GetFloats(float[] intoArray, int startIndex = 0) => GetFloats(GetLength(sizeof(float) * BitsPerByte, FloatName), intoArray, startIndex);
         /// <summary>Populates a <see cref="float"/> array with floats retrieved from the message.</summary>
         /// <param name="amount">The amount of floats to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -1622,7 +1681,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(float) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, FloatName));
+                OverRead(amount, FloatName);
                 amount = UnreadBits / (sizeof(float) * BitsPerByte);
             }
 
@@ -1654,7 +1713,7 @@ namespace Riptide
         {
             if (UnreadBits < sizeof(double) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(DoubleName, $"{default(double)}"));
+                OverRead(DoubleName, "0");
                 return default;
             }
 
@@ -1686,7 +1745,7 @@ namespace Riptide
 
         /// <summary>Retrieves a <see cref="double"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public double[] GetDoubles() => GetDoubles((int)GetVarULong());
+        public double[] GetDoubles() => GetDoubles(GetLength(sizeof(double) * BitsPerByte, DoubleName));
         /// <summary>Retrieves a <see cref="double"/> array from the message.</summary>
         /// <param name="amount">The amount of doubles to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -1699,7 +1758,7 @@ namespace Riptide
         /// <summary>Populates a <see cref="double"/> array with doubles retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetDoubles(double[] intoArray, int startIndex = 0) => GetDoubles((int)GetVarULong(), intoArray, startIndex);
+        public void GetDoubles(double[] intoArray, int startIndex = 0) => GetDoubles(GetLength(sizeof(double) * BitsPerByte, DoubleName), intoArray, startIndex);
         /// <summary>Populates a <see cref="double"/> array with doubles retrieved from the message.</summary>
         /// <param name="amount">The amount of doubles to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -1720,7 +1779,7 @@ namespace Riptide
         {
             if (UnreadBits < amount * sizeof(double) * BitsPerByte)
             {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(amount, DoubleName));
+                OverRead(amount, DoubleName);
                 amount = UnreadBits / (sizeof(double) * BitsPerByte);
             }
 
@@ -1746,13 +1805,7 @@ namespace Riptide
         /// <returns>The <see cref="string"/> that was retrieved.</returns>
         public string GetString()
         {
-            int length = (int)GetVarULong(); // Get the length of the string (in bytes, NOT characters)
-            if (UnreadBits < length * BitsPerByte)
-            {
-                RiptideLogger.Log(LogType.Error, NotEnoughBitsError(StringName, "shortened string"));
-                length = UnreadBits / BitsPerByte;
-            }
-
+            int length = GetLength(BitsPerByte, ByteName); // Get the length of the string (in bytes, NOT characters)
             string value = Encoding.UTF8.GetString(GetBytes(length), 0, length);
             return value;
         }
@@ -1779,7 +1832,7 @@ namespace Riptide
 
         /// <summary>Retrieves a <see cref="string"/> array from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public string[] GetStrings() => GetStrings((int)GetVarULong());
+        public string[] GetStrings() => GetStrings(GetLength(BitsPerByte, StringName));
         /// <summary>Retrieves a <see cref="string"/> array from the message.</summary>
         /// <param name="amount">The amount of strings to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -1794,7 +1847,7 @@ namespace Riptide
         /// <summary>Populates a <see cref="string"/> array with strings retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetStrings(string[] intoArray, int startIndex = 0) => GetStrings((int)GetVarULong(), intoArray, startIndex);
+        public void GetStrings(string[] intoArray, int startIndex = 0) => GetStrings(GetLength(BitsPerByte, StringName), intoArray, startIndex);
         /// <summary>Populates a <see cref="string"/> array with strings retrieved from the message.</summary>
         /// <param name="amount">The amount of strings to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -1845,7 +1898,7 @@ namespace Riptide
 
         /// <summary>Retrieves an array of serializables from the message.</summary>
         /// <returns>The array that was retrieved.</returns>
-        public T[] GetSerializables<T>() where T : IMessageSerializable, new() => GetSerializables<T>((int)GetVarULong());
+        public T[] GetSerializables<T>() where T : IMessageSerializable, new() => GetSerializables<T>(GetLength(1, typeof(T).Name));
         /// <summary>Retrieves an array of serializables from the message.</summary>
         /// <param name="amount">The amount of serializables to retrieve.</param>
         /// <returns>The array that was retrieved.</returns>
@@ -1858,7 +1911,7 @@ namespace Riptide
         /// <summary>Populates an array of serializables retrieved from the message.</summary>
         /// <param name="intoArray">The array to populate.</param>
         /// <param name="startIndex">The position at which to start populating the array.</param>
-        public void GetSerializables<T>(T[] intoArray, int startIndex = 0) where T : IMessageSerializable, new() => GetSerializables<T>((int)GetVarULong(), intoArray, startIndex);
+        public void GetSerializables<T>(T[] intoArray, int startIndex = 0) where T : IMessageSerializable, new() => GetSerializables<T>(GetLength(1, typeof(T).Name), intoArray, startIndex);
         /// <summary>Populates an array of serializables retrieved from the message.</summary>
         /// <param name="amount">The amount of serializables to retrieve.</param>
         /// <param name="intoArray">The array to populate.</param>
@@ -2021,13 +2074,53 @@ namespace Riptide
         /// <summary>The name of a bitfield value.</summary>
         private const string BitfieldName    = "bitfield";
 
+        /// <summary>Handles an attempt to retrieve a value which requires more bits than remain unread.</summary>
+        /// <param name="valueName">The name of the value type for which the retrieval attempt failed.</param>
+        /// <param name="defaultReturn">Text describing the value which will be returned instead.</param>
+        /// <exception cref="EndOfStreamException"><see cref="ThrowOnOverRead"/> is enabled.</exception>
+        private void OverRead(string valueName, string defaultReturn)
+        {
+            if (RecordOverRead())
+                ReportOverRead(NotEnoughBitsError(valueName), $"Returning {defaultReturn}.");
+        }
+        /// <summary>Handles an attempt to retrieve an array of values which requires more bits than remain unread.</summary>
+        /// <param name="arrayLength">The expected length of the array.</param>
+        /// <param name="valueName">The name of the value type for which the retrieval attempt failed.</param>
+        /// <exception cref="EndOfStreamException"><see cref="ThrowOnOverRead"/> is enabled.</exception>
+        private void OverRead(int arrayLength, string valueName)
+        {
+            if (RecordOverRead())
+                ReportOverRead(NotEnoughBitsError(arrayLength, valueName), "Returned array will contain default elements.");
+        }
+
+        /// <summary>Records an over-read.</summary>
+        /// <returns>Whether the over-read should be reported through <see cref="ReportOverRead"/>. Only a message's first over-read is reported, as any that follow usually share the same cause.</returns>
+        /// <remarks>This is separate from <see cref="ReportOverRead"/> so that callers only build the error message when it will be used.</remarks>
+        private bool RecordOverRead()
+        {
+            bool isFirst = !hasOverRead;
+            hasOverRead = true;
+            return ThrowOnOverRead || (isFirst && RiptideLogger.IsErrorLoggingEnabled);
+        }
+
+        /// <summary>Throws or logs an over-read, depending on <see cref="ThrowOnOverRead"/>.</summary>
+        /// <param name="error">The error message describing the over-read.</param>
+        /// <param name="outcome">What happens instead of the over-read. Only included when logging, as it doesn't happen when throwing.</param>
+        /// <exception cref="EndOfStreamException"><see cref="ThrowOnOverRead"/> is enabled.</exception>
+        private void ReportOverRead(string error, string outcome = "")
+        {
+            if (ThrowOnOverRead)
+                throw new EndOfStreamException(error);
+
+            RiptideLogger.Log(LogType.Error, string.IsNullOrEmpty(outcome) ? error : $"{error} {outcome}");
+        }
+
         /// <summary>Constructs an error message for when a message contains insufficient unread bits to retrieve a certain value.</summary>
         /// <param name="valueName">The name of the value type for which the retrieval attempt failed.</param>
-        /// <param name="defaultReturn">Text describing the value which will be returned.</param>
         /// <returns>The error message.</returns>
-        private string NotEnoughBitsError(string valueName, string defaultReturn)
+        private string NotEnoughBitsError(string valueName)
         {
-            return $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to retrieve a value of type '{valueName}'! Returning {defaultReturn}.";
+            return $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to retrieve a value of type '{valueName}'!";
         }
         /// <summary>Constructs an error message for when a message contains insufficient unread bits to retrieve an array of values.</summary>
         /// <param name="arrayLength">The expected length of the array.</param>
@@ -2035,7 +2128,22 @@ namespace Riptide
         /// <returns>The error message.</returns>
         private string NotEnoughBitsError(int arrayLength, string valueName)
         {
-            return $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to retrieve {arrayLength} {Helper.CorrectForm(arrayLength, valueName)}! Returned array will contain default elements.";
+            return $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to retrieve {arrayLength} {Helper.CorrectForm(arrayLength, valueName)}!";
+        }
+        /// <summary>Constructs an error message for when a retrieved length calls for more elements than the unread bits could hold.</summary>
+        /// <param name="length">The length that was retrieved.</param>
+        /// <param name="valueName">The name of the element type.</param>
+        /// <returns>The error message.</returns>
+        private string LengthTooLargeError(ulong length, string valueName)
+        {
+            return $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to retrieve the {length} {(length == 1 ? valueName : $"{valueName}s")} that its length prefix calls for!";
+        }
+        /// <summary>Constructs an error message for when a message contains insufficient unread bits to skip a certain amount.</summary>
+        /// <param name="amount">The number of bits which were attempted to be skipped.</param>
+        /// <returns>The error message.</returns>
+        private string NotEnoughBitsToSkipError(int amount)
+        {
+            return $"Message only contains {UnreadBits} unread {Helper.CorrectForm(UnreadBits, "bit")}, which is not enough to skip {amount}!";
         }
 
         /// <summary>Constructs an error message for when a number of retrieved values do not fit inside the bounds of the provided array.</summary>
