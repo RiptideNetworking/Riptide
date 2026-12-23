@@ -1,5 +1,6 @@
 ﻿using Riptide.Tests.Infrastructure;
 using Riptide.Transports;
+using System.Collections.Generic;
 using Xunit;
 
 namespace Riptide.Tests
@@ -331,6 +332,39 @@ namespace Riptide.Tests
 
                 Assert.Equal(sentBefore, pair.Link.SentToClient);
                 Assert.True(pair.ServerToClient.IsConnected);
+            }
+        }
+
+        /// <summary>Giving up on a connection attempt goes through the disconnect path rather than the connection
+        /// failure path, and has to return the connect message to the pool all the same.</summary>
+        [Fact]
+        public void DisconnectingWhilePending_ReleasesTheConnectMessage()
+        {
+            using (TestPair pair = new TestPair())
+            {
+                pair.Start();
+                pair.Server.HandleConnection = (connection, connectMessage) => { }; // Leave the attempt pending
+
+                pair.BeginConnect();
+                pair.PumpUntil(() => pair.Client.IsPending);
+                Message connectMessage = TestHelper.GetField<Message>(pair.Client, "connectMessage");
+
+                pair.Client.Disconnect();
+
+                Assert.Null(TestHelper.GetField<Message>(pair.Client, "connectMessage"));
+                Assert.Contains(connectMessage, TestHelper.GetStaticField<List<Message>>(typeof(Message), "pool"));
+            }
+        }
+
+        /// <summary>A transport may report a connection failure at any time, including after the connect message has
+        /// already been released by a successful connection.</summary>
+        [Fact]
+        public void ATransportFailingAfterConnecting_DoesNotThrow()
+        {
+            using (TestPair pair = new TestPair().Connect())
+            {
+                Assert.Null(Record.Exception(() => pair.Link.Client.SimulateConnectionFailed()));
+                Assert.True(pair.Client.IsNotConnected);
             }
         }
     }

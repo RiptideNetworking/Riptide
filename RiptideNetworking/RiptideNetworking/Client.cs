@@ -275,6 +275,7 @@ namespace Riptide
                     if (IsConnecting || IsPending)
                     {
                         connection.HandleWelcome(message);
+                        ReleaseConnectMessage();
                         OnConnected();
                     }
                     break;
@@ -329,6 +330,7 @@ namespace Riptide
             transport.Disconnect();
 
             connection.LocalDisconnect();
+            ReleaseConnectMessage();
 
             if (reason == DisconnectReason.NeverConnected)
                 OnConnectionFailed(RejectReason.NoConnection);
@@ -336,6 +338,13 @@ namespace Riptide
                 OnConnectionFailed(rejectReason, message);
             else
                 OnDisconnected(reason, message);
+        }
+
+        /// <summary>Returns <see cref="connectMessage"/> to the pool, if it hasn't been already.</summary>
+        private void ReleaseConnectMessage()
+        {
+            connectMessage?.Release();
+            connectMessage = null;
         }
 
         /// <summary>What to do when the transport establishes a connection.</summary>
@@ -358,8 +367,6 @@ namespace Riptide
         /// <summary>Invokes the <see cref="Connected"/> event.</summary>
         protected virtual void OnConnected()
         {
-            connectMessage.Release();
-            connectMessage = null;
             RiptideLogger.Log(LogType.Info, LogName, "Connected successfully!");
 
             try
@@ -377,8 +384,6 @@ namespace Riptide
         /// <param name="message">Additional data related to the failed connection attempt.</param>
         protected virtual void OnConnectionFailed(RejectReason reason, Message message = null)
         {
-            connectMessage.Release();
-            connectMessage = null;
             RiptideLogger.Log(LogType.Info, LogName, $"Connection to server failed: {Helper.GetReasonString(reason)}.");
 
             try
