@@ -1,10 +1,10 @@
-﻿// This file is provided under The MIT License as part of RiptideNetworking.
+// This file is provided under The MIT License as part of RiptideNetworking.
 // Copyright (c) Tom Weiland
 // For additional information please see the included LICENSE.md file or view it on GitHub:
 // https://github.com/RiptideNetworking/Riptide/blob/main/LICENSE.md
 
+using Riptide.Utils;
 using System;
-using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 
@@ -28,11 +28,13 @@ namespace Riptide.Transports.Tcp
         public TcpClient(int socketBufferSize = DefaultSocketBufferSize) : base(socketBufferSize) { }
 
         /// <inheritdoc/>
-        /// <remarks>Expects the host address to consist of an IP and port, separated by a colon. For example: <c>127.0.0.1:7777</c>.</remarks>
+        /// <remarks>
+        ///   <para>Expects the host address to consist of a host and port, separated by a colon. The host can be an IP address or a host name. For example: <c>127.0.0.1:7777</c>, <c>[::1]:7777</c> or <c>localhost:7777</c>.</para>
+        ///   <para>Resolving a host name blocks until the DNS lookup completes, which can be avoided using <see cref="HostAddress.ResolveAsync"/>. If the host has several IP addresses, each is tried (IPv4 first) until one accepts the connection.</para>
+        /// </remarks>
         public bool Connect(string hostAddress, out Connection connection, out string connectError)
         {
-            connectError = $"Invalid host address '{hostAddress}'! IP and port should be separated by a colon, for example: '127.0.0.1:7777'.";
-            if (!ParseHostAddress(hostAddress, out IPAddress ip, out ushort port))
+            if (!HostAddress.TryResolve(hostAddress, out IPAddress[] addresses, out ushort port, out connectError))
             {
                 connection = null;
                 return false;
@@ -40,55 +42,37 @@ namespace Riptide.Transports.Tcp
 
             PrepareBuffers();
 
-            IPEndPoint remoteEndPoint = new IPEndPoint(ip, port);
-            socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
+            IPEndPoint remoteEndPoint = null;
+            for (int i = 0; i < addresses.Length; i++)
             {
-                SendBufferSize = socketBufferSize,
-                ReceiveBufferSize = socketBufferSize,
-                NoDelay = true,
-            };
-            
-            try
-            {
-                socket.Connect(remoteEndPoint); // TODO: do something about the fact that this is a blocking call
-            }
-            catch (SocketException)
-            {
-                // The connection failed, but invoking the transports ConnectionFailed event from
-                // inside this method will cause problems, so we're just goint to eat the exception,
-                // call OnConnected(), and let Riptide detect that no connection was established.
+                remoteEndPoint = new IPEndPoint(addresses[i], port);
+                socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
+                {
+                    SendBufferSize = socketBufferSize,
+                    ReceiveBufferSize = socketBufferSize,
+                    NoDelay = true,
+                };
+
+                try
+                {
+                    socket.Connect(remoteEndPoint); // TODO: do something about the fact that this is a blocking call
+                    break;
+                }
+                catch (SocketException)
+                {
+                    // Some platforms don't allow reusing a socket after a failed connection attempt, so each address gets a new one
+                    if (i < addresses.Length - 1)
+                        socket.Close();
+
+                    // If the last address fails too, invoking the transport's ConnectionFailed event from inside this
+                    // method will cause problems, so we're just going to eat the exception, call OnConnected(), and
+                    // let Riptide detect that no connection was established.
+                }
             }
 
             connection = tcpConnection = new TcpConnection(socket, remoteEndPoint, this);
             OnConnected();
             return true;
-        }
-
-        /// <summary>Parses <paramref name="hostAddress"/> into <paramref name="ip"/> and <paramref name="port"/>, if possible.</summary>
-        /// <param name="hostAddress">The host address to parse.</param>
-        /// <param name="ip">The retrieved IP.</param>
-        /// <param name="port">The retrieved port.</param>
-        /// <returns>Whether or not <paramref name="hostAddress"/> was in a valid format.</returns>
-        private bool ParseHostAddress(string hostAddress, out IPAddress ip, out ushort port)
-        {
-            string[] ipAndPort = hostAddress.Split(':');
-            string ipString = "";
-            string portString = "";
-            if (ipAndPort.Length > 2)
-            {
-                // There was more than one ':' in the host address, might be IPv6
-                ipString = string.Join(":", ipAndPort.Take(ipAndPort.Length - 1));
-                portString = ipAndPort[ipAndPort.Length - 1];
-            }
-            else if (ipAndPort.Length == 2)
-            {
-                // IPv4
-                ipString = ipAndPort[0];
-                portString = ipAndPort[1];
-            }
-
-            port = 0; // Need to make sure a value is assigned in case IP parsing fails
-            return IPAddress.TryParse(ipString, out ip) && ushort.TryParse(portString, out port);
         }
 
         /// <inheritdoc/>

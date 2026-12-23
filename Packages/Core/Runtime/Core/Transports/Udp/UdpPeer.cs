@@ -7,6 +7,7 @@ using Riptide.Utils;
 using System;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 
 namespace Riptide.Transports.Udp
 {
@@ -31,6 +32,10 @@ namespace Riptide.Transports.Udp
         protected const int DefaultSocketBufferSize = 1024 * 1024; // 1MB
         /// <summary>The minimum size that may be used for the socket's send and receive buffers.</summary>
         private const int MinSocketBufferSize = 256 * 1024; // 256KB
+        /// <summary>The Windows control code which toggles whether ICMP port unreachable messages are reported as <see cref="SocketError.ConnectionReset"/> errors.</summary>
+        private const IOControlCode SioUdpConnReset = (IOControlCode)0x9800000C;
+        /// <summary>The Windows control code which toggles whether ICMP time exceeded messages are reported as <see cref="SocketError.NetworkReset"/> errors.</summary>
+        private const IOControlCode SioUdpNetReset = (IOControlCode)0x9800000F;
 
         /// <summary>Whether to create an IPv4 only, IPv6 only, or dual-mode socket.</summary>
         protected readonly SocketMode mode;
@@ -86,8 +91,25 @@ namespace Riptide.Transports.Udp
             socket.ReceiveBufferSize = socketBufferSize;
             socket.Bind(new IPEndPoint(listenAddress == null ? any : listenAddress, port));
             remoteEndPoint = new IPEndPoint(any, 0);
+            DisableIcmpErrors();
 
             isRunning = true;
+        }
+
+        /// <summary>Stops Windows from failing the next receive whenever a sent datagram triggers an ICMP error.</summary>
+        /// <remarks>These errors don't say which endpoint caused them and other platforms don't report them on unconnected sockets, so they're noise and throw an unnecessary exception.</remarks>
+        private void DisableIcmpErrors()
+        {
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                return;
+
+            byte[] disabled = new byte[4]; // A zeroed 4-byte BOOL turns reporting off
+            try
+            {
+                socket.IOControl(SioUdpConnReset, disabled, null);
+                socket.IOControl(SioUdpNetReset, disabled, null);
+            }
+            catch (Exception) { } // Runtimes differ in how they fail an unsupported IOControl, and Receive copes with the errors anyway
         }
 
         /// <summary>Closes the socket and stops the transport.</summary>
@@ -127,8 +149,9 @@ namespace Riptide.Transports.Udp
                         case SocketError.NotSocket:
                             isRunning = false;
                             break;
-                        // Neither leaves anything behind in the queue, so remaining packets can still be read
+                        // None of these leave anything behind in the queue, so remaining packets can still be read
                         case SocketError.ConnectionReset:
+                        case SocketError.NetworkReset:
                         case SocketError.MessageSize:
                             tryReceiveMore = true;
                             break;
