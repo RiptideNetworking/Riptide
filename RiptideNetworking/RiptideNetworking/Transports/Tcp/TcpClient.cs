@@ -28,11 +28,13 @@ namespace Riptide.Transports.Tcp
         public TcpClient(int socketBufferSize = DefaultSocketBufferSize) : base(socketBufferSize) { }
 
         /// <inheritdoc/>
-        /// <remarks>Expects the host address to consist of an IP and port, separated by a colon. For example: <c>127.0.0.1:7777</c>.</remarks>
+        /// <remarks>
+        ///   <para>Expects the host address to consist of a host and port, separated by a colon. The host can be an IP address or a host name. For example: <c>127.0.0.1:7777</c>, <c>[::1]:7777</c> or <c>localhost:7777</c>.</para>
+        ///   <para>Resolving a host name blocks until the DNS lookup completes. If the host has several IP addresses, each is tried in turn (IPv4 first) until one accepts the connection.</para>
+        /// </remarks>
         public bool Connect(string hostAddress, out Connection connection, out string connectError)
         {
-            connectError = HostAddress.InvalidFormatError(hostAddress);
-            if (!HostAddress.TryParse(hostAddress, out string host, out ushort port) || !IPAddress.TryParse(host, out IPAddress ip))
+            if (!HostAddress.TryResolve(hostAddress, out IPAddress[] addresses, out ushort port, out connectError))
             {
                 connection = null;
                 return false;
@@ -40,23 +42,32 @@ namespace Riptide.Transports.Tcp
 
             PrepareBuffers();
 
-            IPEndPoint remoteEndPoint = new IPEndPoint(ip, port);
-            socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
+            IPEndPoint remoteEndPoint = null;
+            for (int i = 0; i < addresses.Length; i++)
             {
-                SendBufferSize = socketBufferSize,
-                ReceiveBufferSize = socketBufferSize,
-                NoDelay = true,
-            };
-            
-            try
-            {
-                socket.Connect(remoteEndPoint); // TODO: do something about the fact that this is a blocking call
-            }
-            catch (SocketException)
-            {
-                // The connection failed, but invoking the transports ConnectionFailed event from
-                // inside this method will cause problems, so we're just goint to eat the exception,
-                // call OnConnected(), and let Riptide detect that no connection was established.
+                remoteEndPoint = new IPEndPoint(addresses[i], port);
+                socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
+                {
+                    SendBufferSize = socketBufferSize,
+                    ReceiveBufferSize = socketBufferSize,
+                    NoDelay = true,
+                };
+
+                try
+                {
+                    socket.Connect(remoteEndPoint); // TODO: do something about the fact that this is a blocking call
+                    break;
+                }
+                catch (SocketException)
+                {
+                    // Some platforms don't allow reusing a socket after a failed connection attempt, so each address gets a new one
+                    if (i < addresses.Length - 1)
+                        socket.Close();
+
+                    // If the last address fails too, invoking the transport's ConnectionFailed event from inside this
+                    // method will cause problems, so we're just going to eat the exception, call OnConnected(), and
+                    // let Riptide detect that no connection was established.
+                }
             }
 
             connection = tcpConnection = new TcpConnection(socket, remoteEndPoint, this);

@@ -3,11 +3,65 @@
 // For additional information please see the included LICENSE.md file or view it on GitHub:
 // https://github.com/RiptideNetworking/Riptide/blob/main/LICENSE.md
 
+using Riptide.Transports.Udp;
+using System;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+
 namespace Riptide.Utils
 {
-    /// <summary>Parses host addresses, which consist of a host and a port separated by a colon.</summary>
+    /// <summary>Parses host addresses, which consist of a host and a port separated by a colon, and resolves the host names in them to IP addresses.</summary>
     internal static class HostAddress
     {
+        /// <summary>Splits <paramref name="hostAddress"/> into its host and port and finds the IP addresses the host refers to, blocking if that requires a DNS lookup.</summary>
+        /// <param name="hostAddress">The host address to resolve.</param>
+        /// <param name="addresses">The IP addresses <paramref name="mode"/> allows, in the order they should be tried.</param>
+        /// <param name="port">The port.</param>
+        /// <param name="error">Why no usable IP address was found, if none was.</param>
+        /// <param name="mode">Which kinds of IP address are allowed.</param>
+        /// <returns>Whether at least one usable IP address was found.</returns>
+        internal static bool TryResolve(string hostAddress, out IPAddress[] addresses, out ushort port, out string error, SocketMode mode = SocketMode.Both)
+        {
+            addresses = null;
+            if (!TryParse(hostAddress, out string host, out port))
+            {
+                error = InvalidFormatError(hostAddress);
+                return false;
+            }
+
+            if (IPAddress.TryParse(host, out IPAddress ip))
+                addresses = new[] { ip };
+            else
+            {
+                try
+                {
+                    addresses = Dns.GetHostAddresses(host);
+                }
+                catch (Exception ex) when (ex is SocketException || ex is ArgumentException)
+                {
+                    error = $"Could not resolve host '{host}'! {ex.Message}";
+                    return false;
+                }
+            }
+
+            addresses = Prioritize(addresses, mode);
+            if (addresses.Length == 0)
+            {
+                if (mode == SocketMode.IPv4Only)
+                    error = $"'{host}' has no IPv4 address, and connecting to IPv6 addresses is not allowed when running in IPv4 only mode!";
+                else if (mode == SocketMode.IPv6Only)
+                    error = $"'{host}' has no IPv6 address, and connecting to IPv4 addresses is not allowed when running in IPv6 only mode!";
+                else
+                    error = $"Could not resolve host '{host}'!";
+
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+
         /// <summary>Splits <paramref name="hostAddress"/> into its host and port, if possible.</summary>
         /// <param name="hostAddress">The host address to split.</param>
         /// <param name="host">The host, which may be an IP address or a host name.</param>
@@ -35,9 +89,24 @@ namespace Riptide.Utils
             return host.Length > 0 && ushort.TryParse(hostAddress.Substring(portSeparator + 1), out port);
         }
 
+        /// <summary>Removes the IP addresses that <paramref name="mode"/> doesn't allow and moves IPv4 addresses to the front.</summary>
+        /// <param name="addresses">The IP addresses to filter and sort.</param>
+        /// <param name="mode">Which kinds of IP address are allowed.</param>
+        /// <returns>The remaining IP addresses, in the order they should be tried.</returns>
+        /// <remarks>Servers, firewalls, and port forwarding rules often don't accept IPv6, and a timeout is the only feedback for a wrong pick, so IPv4 goes first.</remarks>
+        private static IPAddress[] Prioritize(IPAddress[] addresses, SocketMode mode)
+        {
+            if (mode == SocketMode.IPv4Only)
+                return addresses.Where(address => address.AddressFamily == AddressFamily.InterNetwork).ToArray();
+            if (mode == SocketMode.IPv6Only)
+                return addresses.Where(address => address.AddressFamily == AddressFamily.InterNetworkV6).ToArray();
+
+            return addresses.OrderBy(address => address.AddressFamily != AddressFamily.InterNetwork).ToArray(); // OrderBy is stable, so the resolver's order is kept within each family
+        }
+
         /// <summary>Creates the error message for a host address that isn't in a valid format.</summary>
         /// <param name="hostAddress">The invalid host address.</param>
         /// <returns>The error message.</returns>
-        internal static string InvalidFormatError(string hostAddress) => $"Invalid host address '{hostAddress}'! Host and port should be separated by a colon, for example: '127.0.0.1:7777' or '[::1]:7777'.";
+        private static string InvalidFormatError(string hostAddress) => $"Invalid host address '{hostAddress}'! Host and port should be separated by a colon, for example: '127.0.0.1:7777', '[::1]:7777' or 'localhost:7777'.";
     }
 }

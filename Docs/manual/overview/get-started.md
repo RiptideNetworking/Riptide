@@ -44,7 +44,7 @@ private void FixedUpdate()
 
 The process of connecting a client is quite similar. First we create a new <code><xref:Riptide.Client></code> instance and then we call its <code><xref:Riptide.Client.Connect*></code> method, which expects a host address as the parameter.
 
-Riptide's default transport requires host addresses to consist of an IP address and a port number, separated by a `:`. Since we're running the server and the client on the same computer right now, we'll use `127.0.0.1` (also known as *localhost*) as the IP.
+Riptide's default transport requires host addresses to consist of a host and a port number, separated by a `:`. The host can be an IP address, or a host name such as `localhost` or a domain name. Since we're running the server and the client on the same computer right now, we'll use `127.0.0.1` as the IP.
 
 ```cs
 Client client = new Client();

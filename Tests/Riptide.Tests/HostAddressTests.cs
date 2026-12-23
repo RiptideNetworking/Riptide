@@ -1,4 +1,6 @@
-﻿using Riptide.Utils;
+﻿using Riptide.Transports.Udp;
+using Riptide.Utils;
+using System.Net;
 using Xunit;
 
 namespace Riptide.Tests
@@ -38,6 +40,45 @@ namespace Riptide.Tests
         public void InvalidHostAddressesAreRejected(string hostAddress)
         {
             Assert.False(HostAddress.TryParse(hostAddress, out _, out _));
+        }
+
+        /// <summary>An IP address needs no lookup, so it has to come back exactly as given.</summary>
+        [Theory]
+        [InlineData("127.0.0.1:7777", "127.0.0.1")]
+        [InlineData("[::1]:7777", "::1")]
+        public void IPAddressesResolveToThemselves(string hostAddress, string expectedIP)
+        {
+            Assert.True(HostAddress.TryResolve(hostAddress, out IPAddress[] addresses, out ushort port, out string error), error);
+            Assert.Equal(new[] { IPAddress.Parse(expectedIP) }, addresses);
+            Assert.Equal(7777, port);
+        }
+
+        /// <summary>localhost usually resolves to both ::1 and 127.0.0.1, and IPv4 must come first since a server
+        /// that only accepts IPv4 would otherwise leave a UDP client waiting for a timeout.</summary>
+        [Fact]
+        public void HostNamesResolveWithIPv4First()
+        {
+            Assert.True(HostAddress.TryResolve("localhost:7777", out IPAddress[] addresses, out _, out string error), error);
+            Assert.Equal(IPAddress.Loopback, addresses[0]);
+        }
+
+        /// <summary>Addresses that the socket mode can't connect to have to be rejected up front with an explanation.</summary>
+        [Theory]
+        [InlineData("[::1]:7777", SocketMode.IPv4Only)]
+        [InlineData("127.0.0.1:7777", SocketMode.IPv6Only)]
+        public void AddressesTheSocketModeDisallowsAreRejected(string hostAddress, SocketMode mode)
+        {
+            Assert.False(HostAddress.TryResolve(hostAddress, out _, out _, out string error, mode));
+            Assert.Contains("only mode", error);
+        }
+
+        /// <summary>The .invalid top-level domain is reserved and never resolves, which has to produce an error rather
+        /// than an exception.</summary>
+        [Fact]
+        public void UnresolvableHostsProduceAnError()
+        {
+            Assert.False(HostAddress.TryResolve("riptide.invalid:7777", out _, out _, out string error));
+            Assert.Contains("riptide.invalid", error);
         }
     }
 }

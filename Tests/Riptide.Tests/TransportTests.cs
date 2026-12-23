@@ -1,6 +1,8 @@
 ﻿using Riptide.Tests.Infrastructure;
 using System;
 using System.Diagnostics;
+using System.Linq;
+using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using Xunit;
@@ -52,6 +54,55 @@ namespace Riptide.Tests
                 client.Disconnect();
                 server.Stop();
                 Message.MaxPayloadSize = originalPayloadSize;
+            }
+        }
+
+        /// <summary>The built-in transports have to resolve host names rather than only accepting IP addresses.</summary>
+        [Theory]
+        [InlineData(ProtocolType.Udp)]
+        [InlineData(ProtocolType.Tcp)]
+        public void ClientsCanConnectUsingAHostName(ProtocolType protocol)
+        {
+            Server server = protocol == ProtocolType.Tcp ? new Server(new Transports.Tcp.TcpServer(), "TEST SERVER") : new Server(new Transports.Udp.UdpServer(), "TEST SERVER");
+            Client client = protocol == ProtocolType.Tcp ? new Client(new Transports.Tcp.TcpClient(), "TEST CLIENT") : new Client(new Transports.Udp.UdpClient(), "TEST CLIENT");
+
+            try
+            {
+                ushort port = TestHelper.FindFreePort(protocol);
+                server.Start(port, 1, useMessageHandlers: false);
+                Assert.True(client.Connect($"localhost:{port}", useMessageHandlers: false));
+                Assert.True(PumpUntil(server, client, () => client.IsConnected), "The client never connected.");
+            }
+            finally
+            {
+                client.Disconnect();
+                server.Stop();
+            }
+        }
+
+        /// <summary>When a host name has several IP addresses, the TCP transport has to move on to the next one if a
+        /// connection attempt is refused.</summary>
+        [Fact]
+        public void TcpTriesTheNextAddressWhenOneIsRefused()
+        {
+            // localhost puts 127.0.0.1 first, which is refused since the server only listens on ::1
+            if (!Dns.GetHostAddresses("localhost").Contains(IPAddress.IPv6Loopback))
+                return;
+
+            Server server = new Server(new Transports.Tcp.TcpServer(IPAddress.IPv6Loopback), "TEST SERVER");
+            Client client = new Client(new Transports.Tcp.TcpClient(), "TEST CLIENT");
+
+            try
+            {
+                ushort port = TestHelper.FindFreePort(ProtocolType.Tcp);
+                server.Start(port, 1, useMessageHandlers: false);
+                Assert.True(client.Connect($"localhost:{port}", useMessageHandlers: false));
+                Assert.True(PumpUntil(server, client, () => client.IsConnected), "The client never connected.");
+            }
+            finally
+            {
+                client.Disconnect();
+                server.Stop();
             }
         }
 
