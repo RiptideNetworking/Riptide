@@ -1,6 +1,9 @@
 ﻿using Riptide.Transports.Udp;
 using Riptide.Utils;
+using System;
 using System.Net;
+using System.Net.Sockets;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace Riptide.Tests
@@ -79,6 +82,30 @@ namespace Riptide.Tests
         {
             Assert.False(HostAddress.TryResolve("riptide.invalid:7777", out _, out _, out string error));
             Assert.Contains("riptide.invalid", error);
+        }
+
+        /// <summary>The result is meant to be combined with a port and passed to <see cref="Client.Connect"/>, which has to
+        /// work even for IPv6, where nothing puts brackets around the address.</summary>
+        [Theory]
+        [InlineData("localhost", "127.0.0.1")]
+        [InlineData("127.0.0.1", "127.0.0.1")]
+        [InlineData("::1", "::1")]
+        public async Task ResolvingAsyncProducesAConnectableIPAddress(string host, string expectedIP)
+        {
+            IPAddress resolved = await HostAddress.ResolveAsync(host);
+
+            Assert.Equal(IPAddress.Parse(expectedIP), resolved);
+            Assert.True(HostAddress.TryResolve($"{resolved}:7777", out IPAddress[] addresses, out ushort port, out string error), error);
+            Assert.Equal(new[] { resolved }, addresses);
+            Assert.Equal(7777, port);
+        }
+
+        /// <summary>Resolving asynchronously can't report failures through a return value, so they have to throw instead.</summary>
+        [Fact]
+        public async Task ResolvingAsyncThrowsWhenNoAddressCanBeProduced()
+        {
+            await Assert.ThrowsAnyAsync<SocketException>(() => HostAddress.ResolveAsync("riptide.invalid"));
+            await Assert.ThrowsAsync<SocketException>(() => HostAddress.ResolveAsync("::1", SocketMode.IPv4Only));
         }
     }
 }

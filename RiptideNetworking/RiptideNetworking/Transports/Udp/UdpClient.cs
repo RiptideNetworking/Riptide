@@ -1,4 +1,4 @@
-﻿// This file is provided under The MIT License as part of RiptideNetworking.
+// This file is provided under The MIT License as part of RiptideNetworking.
 // Copyright (c) Tom Weiland
 // For additional information please see the included LICENSE.md file or view it on GitHub:
 // https://github.com/RiptideNetworking/Riptide/blob/main/LICENSE.md
@@ -29,7 +29,7 @@ namespace Riptide.Transports.Udp
         /// <inheritdoc/>
         /// <remarks>
         ///   <para>Expects the host address to consist of a host and port, separated by a colon. The host can be an IP address or a host name. For example: <c>127.0.0.1:7777</c>, <c>[::1]:7777</c> or <c>localhost:7777</c>.</para>
-        ///   <para>Resolving a host name blocks until the DNS lookup completes. If the host has both IPv4 and IPv6 addresses, an IPv4 address is used unless the <see cref="SocketMode"/> doesn't allow it.</para>
+        ///   <para>Resolving a host name blocks until the DNS lookup completes, which can be avoided using <see cref="HostAddress.ResolveAsync"/>. If the host has both IPv4 and IPv6 addresses, an IPv4 address is used unless the <see cref="SocketMode"/> doesn't allow it.</para>
         /// </remarks>
         public bool Connect(string hostAddress, out Connection connection, out string connectError)
         {

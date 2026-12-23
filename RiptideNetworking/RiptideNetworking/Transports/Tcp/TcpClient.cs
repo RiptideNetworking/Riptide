@@ -1,4 +1,4 @@
-﻿// This file is provided under The MIT License as part of RiptideNetworking.
+// This file is provided under The MIT License as part of RiptideNetworking.
 // Copyright (c) Tom Weiland
 // For additional information please see the included LICENSE.md file or view it on GitHub:
 // https://github.com/RiptideNetworking/Riptide/blob/main/LICENSE.md
@@ -30,7 +30,7 @@ namespace Riptide.Transports.Tcp
         /// <inheritdoc/>
         /// <remarks>
         ///   <para>Expects the host address to consist of a host and port, separated by a colon. The host can be an IP address or a host name. For example: <c>127.0.0.1:7777</c>, <c>[::1]:7777</c> or <c>localhost:7777</c>.</para>
-        ///   <para>Resolving a host name blocks until the DNS lookup completes. If the host has several IP addresses, each is tried in turn (IPv4 first) until one accepts the connection.</para>
+        ///   <para>Resolving a host name blocks until the DNS lookup completes, which can be avoided using <see cref="HostAddress.ResolveAsync"/>. If the host has several IP addresses, each is tried (IPv4 first) until one accepts the connection.</para>
         /// </remarks>
         public bool Connect(string hostAddress, out Connection connection, out string connectError)
         {

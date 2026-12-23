@@ -8,12 +8,32 @@ using System;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading.Tasks;
 
 namespace Riptide.Utils
 {
     /// <summary>Parses host addresses, which consist of a host and a port separated by a colon, and resolves the host names in them to IP addresses.</summary>
-    internal static class HostAddress
+    public static class HostAddress
     {
+        /// <summary>Resolves <paramref name="host"/> to an IP address without blocking.</summary>
+        /// <param name="host">The host name to resolve, without a port. For example: <c>localhost</c> or <c>play.example.com</c>. An IP is returned as is.</param>
+        /// <param name="mode">Which kind of IP address to pick. If the host has both kinds and this is set to <see cref="SocketMode.Both"/>, an IPv4 address is picked.</param>
+        /// <returns>The IP address to connect to.</returns>
+        /// <remarks>
+        ///   <see cref="Client.Connect"/> resolves host names itself, but it blocks while doing so, which can freeze the application for seconds if the DNS lookup is slow.
+        ///   Awaiting this method first and passing the result to <see cref="Client.Connect"/> along with the port avoids that.
+        /// </remarks>
+        /// <exception cref="SocketException">The host couldn't be resolved, or it has no IP address that <paramref name="mode"/> allows.</exception>
+        public static async Task<IPAddress> ResolveAsync(string host, SocketMode mode = SocketMode.Both)
+        {
+            IPAddress[] addresses = IPAddress.TryParse(host, out IPAddress ip) ? new[] { ip } : await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
+            addresses = Prioritize(addresses, mode);
+            if (addresses.Length == 0)
+                throw new SocketException((int)SocketError.AddressFamilyNotSupported);
+
+            return addresses[0];
+        }
+
         /// <summary>Splits <paramref name="hostAddress"/> into its host and port and finds the IP addresses the host refers to, blocking if that requires a DNS lookup.</summary>
         /// <param name="hostAddress">The host address to resolve.</param>
         /// <param name="addresses">The IP addresses <paramref name="mode"/> allows, in the order they should be tried.</param>

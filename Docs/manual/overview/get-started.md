@@ -54,6 +54,14 @@ client.Connect("127.0.0.1:7777");
 > [!TIP]
 > Connecting to `127.0.0.1` will only work if your server and client applications are running on the same computer. To connect from a computer on a different network you need to connect to your host computer's public IP address instead, and you'll need to portforward to allow traffic from your clients to reach your server.
 
+> [!NOTE]
+> When given a host name, <code><xref:Riptide.Client.Connect*></code> blocks while it looks up the IP address (which can take a while for domain names). To avoid freezing your application, you can await <code><xref:Riptide.Utils.HostAddress.ResolveAsync*></code> first and pass the IP address it returns to <code><xref:Riptide.Client.Connect*></code>.
+>
+> ```cs
+> IPAddress ip = await HostAddress.ResolveAsync("play.example.com");
+> client.Connect($"{ip}:7777");
+> ```
+
 Finally, we need to call the client's <code><xref:Riptide.Client.Update*></code> method on a regular basis, just like we did with the server.
 
 ```cs
