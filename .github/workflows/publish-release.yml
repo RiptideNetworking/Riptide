@@ -1,0 +1,239 @@
+name: Publish Release
+run-name: Publish Release${{ inputs.dry_run && ' (dry run)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (build and preview the release without pushing or publishing anything)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify release 🔍
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+      previous-version: ${{ steps.verify.outputs.previous-version }}
+    steps:
+      - name: Check branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases must be published from main"
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # The checks need every tag to find the previous release
+          fetch-depth: 0
+
+      - name: Check release is ready
+        id: verify
+        run: bash .github/scripts/verify-release.sh
+
+  test:
+    needs: verify
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    name: Build release files 🔨
+    needs: [verify, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      PREVIOUS_VERSION: ${{ needs.verify.outputs.previous-version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET Core SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # Every later job releases these exact files, so nothing built on anyone's machine is ever published
+      - name: Build
+        run: |
+          dotnet build RiptideNetworking/RiptideNetworking/RiptideNetworking.csproj --configuration Release -p:ContinuousIntegrationBuild=true
+          mkdir release
+          cd RiptideNetworking/RiptideNetworking/bin/Release/netstandard2.0
+          cp RiptideNetworking.dll RiptideNetworking.xml "RiptideNetworking.Riptide.$VERSION.nupkg" "$GITHUB_WORKSPACE/release/"
+
+      - name: Attest build provenance
+        if: ${{ !inputs.dry_run }}
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release/*
+
+      - name: Fill in release texts
+        env:
+          DISCORD_ROLE_MENTION: ${{ vars.DISCORD_UPDATES_ROLE_ID && format('<@&{0}>', vars.DISCORD_UPDATES_ROLE_ID) || '@Riptide Updates' }}
+        run: |
+          mkdir texts
+          bash .github/scripts/render-template.sh Docs/release-templates/github-release.md > texts/github-release.md
+          bash .github/scripts/render-template.sh Docs/release-templates/discord-announcement.md > texts/discord-announcement.md
+          {
+            echo "## GitHub release description"
+            echo
+            cat texts/github-release.md
+            echo
+            echo "## Discord announcement"
+            echo
+            echo "Post this once the release is published."
+            echo
+            echo '```text'
+            cat texts/discord-announcement.md
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: release
+          if-no-files-found: error
+
+      - name: Upload release texts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-texts
+          path: texts
+
+  unity-package:
+    needs: [verify, build]
+    if: ${{ !inputs.dry_run }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/update-unity-package.yml
+    with:
+      tag: ${{ needs.verify.outputs.version }}
+    secrets: inherit
+
+  demos:
+    name: Update demos 🎮
+    needs: [verify, unity-package]
+    # Also runs in dry runs, when the package job is skipped, to preview the change
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      PACKAGE_COMMIT: ${{ needs.unity-package.outputs.commit }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      ACTOR: ${{ github.actor }}
+      ACTOR_ID: ${{ github.actor_id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Point demos at the new package version
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            # Nothing was tagged, so preview the change with the package branch's latest commit
+            PACKAGE_COMMIT="$(git ls-remote origin refs/heads/unity-package | cut -f1)"
+          fi
+          bash .github/scripts/update-demos.sh "$VERSION" "$PACKAGE_COMMIT"
+          git diff
+          if [ "$DRY_RUN" = true ]; then
+            exit 0
+          fi
+
+          git config user.name "$ACTOR"
+          git config user.email "$ACTOR_ID+$ACTOR@users.noreply.github.com"
+          git commit -am "Update demos to v$VERSION"
+          git tag -a "v$VERSION" -m "v$VERSION"
+          # Fails if main has moved on since the release started, rather than tagging unreleased commits
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/v$VERSION"
+
+  docs:
+    needs: demos
+    if: ${{ !cancelled() && !failure() }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/update-pages.yml
+    with:
+      deploy: ${{ !inputs.dry_run }}
+
+  release:
+    name: Draft GitHub release 🚀
+    needs: [verify, docs]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download release files
+        uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: release
+
+      - name: Download release texts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-texts
+          path: texts
+
+      - name: Create draft release
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "::notice::A v$VERSION release already exists, so it was left as is"
+          else
+            gh release create "v$VERSION" --draft --verify-tag --title "v$VERSION" --notes-file texts/github-release.md \
+              release/RiptideNetworking.dll release/RiptideNetworking.xml
+          fi
+
+  # Last, because a version can never be republished to NuGet. The release environment requires approval to start this job
+  nuget:
+    name: Publish to NuGet 📦
+    needs: [verify, release]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - name: Download release files
+        uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: release
+
+      - name: Setup .NET Core SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # Trades GitHub's OIDC token for a NuGet API key that expires after an hour, so no long-lived key is stored anywhere
+      - name: Log in to NuGet
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push package
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "release/RiptideNetworking.Riptide.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          echo "v$VERSION is on NuGet. Publish the draft GitHub release, then post the Discord announcement from the build job's summary." >> "$GITHUB_STEP_SUMMARY"

@@ -9,17 +9,37 @@ on:
       - RiptideNetworking/RiptideNetworking/**/*.cs
       - RiptideNetworking/RiptideNetworking/RiptideNetworking.csproj
       - .github/workflows/update-unity-package.yml
+  # Used by the Publish Release workflow
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag to create on the updated package commit
+        type: string
+        default: ''
+    outputs:
+      commit:
+        description: SHA of the updated package commit
+        value: ${{ jobs.build.outputs.commit }}
 
 jobs:
   test:
+    # Releases run the tests themselves before calling this workflow
+    if: ${{ !inputs.tag }}
     uses: ./.github/workflows/tests.yml
 
   build:
     needs: test
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
+    # Runs from pushes and releases must take turns, as each one rewrites the package branch
+    concurrency:
+      group: unity-package-branch
+      cancel-in-progress: false
+    outputs:
+      commit: ${{ steps.push.outputs.commit }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Delete .cs files from package branch
         run: |
@@ -40,10 +60,16 @@ jobs:
         run: |
           git checkout main
           dotnet build RiptideNetworking/RiptideNetworking.sln
+          echo "VERSION=$(bash .github/scripts/get-version.sh)" >> "$GITHUB_ENV"
 
       - name: Checkout package branch
         run: |
           git checkout unity-package
+          # Keep the package's version in sync with the library's
+          sed -i -E \
+            -e "s|(\"version\": \")[^\"]*|\1$VERSION|" \
+            -e "s|(release-notes/v)[0-9.]+(\.html)|\1$VERSION\2|" \
+            Packages/Core/package.json
           git add Packages
           git commit --amend --no-edit
 
@@ -51,7 +77,7 @@ jobs:
         run: git lfs ls-files -l | cut -d' ' -f1 | sort > .lfs-assets-id
 
       - name: Restore LFS cache
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         id: lfs-cache
         with:
           path: .git/lfs
@@ -64,13 +90,13 @@ jobs:
           git reset --hard
 
       - name: Restore Library cache
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: Library
           key: unity-package-project-library
 
       - name: Unity builder
-        uses: game-ci/unity-builder@v2.1.1
+        uses: game-ci/unity-builder@579daa93a634c0d09499e5f907f2b42b4ff70fdb # v2.1.1
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -80,7 +106,15 @@ jobs:
           buildMethod: MetaGenerator.Build.GenerateMetaFiles
 
       - name: Commit and push changes
+        id: push
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           git add Packages
           git commit --amend --no-edit
           git push
+          if [ -n "$TAG" ]; then
+            git tag -a "$TAG" -m "$TAG"
+            git push origin "refs/tags/$TAG"
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

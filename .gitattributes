@@ -1,0 +1,2 @@
+# Shell scripts break when run with CRLF line endings
+*.sh text eol=lf

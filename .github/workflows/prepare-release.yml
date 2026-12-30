@@ -1,0 +1,65 @@
+name: Prepare Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version number to increase
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    name: Prepare ${{ inputs.bump }} release 📝
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases must be prepared from main"
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # The release notes are drafted from every commit since the previous release
+          fetch-depth: 0
+
+      - name: Bump version and draft release notes
+        id: prepare
+        env:
+          BUMP: ${{ inputs.bump }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+        run: |
+          git config user.name "$ACTOR"
+          git config user.email "$ACTOR_ID+$ACTOR@users.noreply.github.com"
+          bash .github/scripts/prepare-release.sh "$BUMP"
+
+      - name: Push release branch
+        env:
+          VERSION: ${{ steps.prepare.outputs.version }}
+        run: git push origin "HEAD:refs/heads/release/v$VERSION"
+
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.prepare.outputs.version }}
+        run: |
+          gh pr create --base main --head "release/v$VERSION" --title "Release v$VERSION" --body-file - <<EOF
+          This pull request was opened by the Prepare Release workflow. Before merging it:
+
+          - [ ] Rewrite the commits listed in \`Docs/manual/updates/release-notes/v$VERSION.md\` into proper release notes, and delete its \`DRAFT\` comment. Publish Release refuses to run while that comment is there.
+          - [ ] If this release adds something the Unity demos should show off or breaks anything they use, update the demos on this branch. The \`unity-package\` branch already contains this release's code, so you can test against it by pointing a demo's Riptide git URL at \`#unity-package\` instead of a version number. Publish Release points every demo at the new version's tag.
+          - [ ] Make sure the docs build check passes. Checks don't run on pull requests opened by workflows, so it only starts once you push to this branch.
+
+          Once this is merged, run the Publish Release workflow on \`main\`.
+          EOF

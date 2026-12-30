@@ -1,19 +1,38 @@
 name: Update Documentation Site
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the built site
+        type: boolean
+        default: true
+  # Used by the Publish Release workflow
+  workflow_call:
+    inputs:
+      deploy:
+        description: Deploy the built site
+        type: boolean
+        default: true
+  # Checks that the docs still build, without deploying them
+  pull_request:
+    paths:
+      - Docs/**
+      - RiptideNetworking/RiptideNetworking/**
 
 permissions:
   contents: write
 
 jobs:
   publish-docs:
+    name: Build and deploy docs 📚
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Dotnet Setup
-        uses: actions/setup-dotnet@v3
+        uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 7.x
 
@@ -24,7 +43,8 @@ jobs:
         run: docfx Docs/docfx.json
 
       - name: Deploy
-        uses: JamesIves/github-pages-deploy-action@releases/v4
+        if: github.event_name != 'pull_request' && inputs.deploy
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
           branch: gh-pages
           folder: Docs/_site
