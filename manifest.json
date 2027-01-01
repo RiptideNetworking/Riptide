@@ -639,6 +639,16 @@
       "source_relative_path": "api/Riptide.Connection.yml",
       "output": {
         ".html": {
+          "relative_path": "api/Riptide.Connection.OnNotifyAssumedLost.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Connection.yml",
+      "output": {
+        ".html": {
           "relative_path": "api/Riptide.Connection.html"
         }
       },
@@ -960,6 +970,16 @@
       "output": {
         ".html": {
           "relative_path": "api/Riptide.Message.InstancesPerPeer.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Message.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Message.ThrowOnOverRead.html"
         }
       },
       "version": ""
@@ -1859,6 +1879,16 @@
       "source_relative_path": "api/Riptide.MessageRelayFilter.yml",
       "output": {
         ".html": {
+          "relative_path": "api/Riptide.MessageRelayFilter.ShouldRelay.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.MessageRelayFilter.yml",
+      "output": {
+        ".html": {
           "relative_path": "api/Riptide.MessageRelayFilter.html"
         }
       },
@@ -2119,47 +2149,7 @@
       "source_relative_path": "api/Riptide.Server.yml",
       "output": {
         ".html": {
-          "relative_path": "api/Riptide.Server.OnClientConnected.html"
-        }
-      },
-      "version": ""
-    },
-    {
-      "type": "ManagedReference",
-      "source_relative_path": "api/Riptide.Server.yml",
-      "output": {
-        ".html": {
-          "relative_path": "api/Riptide.Server.OnConnectionFailed.html"
-        }
-      },
-      "version": ""
-    },
-    {
-      "type": "ManagedReference",
-      "source_relative_path": "api/Riptide.Server.yml",
-      "output": {
-        ".html": {
-          "relative_path": "api/Riptide.Server.OnMessageReceived.html"
-        }
-      },
-      "version": ""
-    },
-    {
-      "type": "ManagedReference",
-      "source_relative_path": "api/Riptide.Server.yml",
-      "output": {
-        ".html": {
-          "relative_path": "api/Riptide.Server.OnClientDisconnected.html"
-        }
-      },
-      "version": ""
-    },
-    {
-      "type": "ManagedReference",
-      "source_relative_path": "api/Riptide.Server.yml",
-      "output": {
-        ".html": {
-          "relative_path": "api/Riptide.Server.html"
+          "relative_path": "api/Riptide.Server.Start.html"
         }
       },
       "version": ""
@@ -2260,6 +2250,56 @@
       "output": {
         ".html": {
           "relative_path": "api/Riptide.Server.Stop.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Server.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Server.OnClientConnected.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Server.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Server.OnConnectionFailed.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Server.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Server.OnMessageReceived.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Server.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Server.OnClientDisconnected.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Server.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Server.html"
         }
       },
       "version": ""
@@ -2400,16 +2440,6 @@
       "output": {
         ".html": {
           "relative_path": "api/Riptide.Server.ChangeTransport.html"
-        }
-      },
-      "version": ""
-    },
-    {
-      "type": "ManagedReference",
-      "source_relative_path": "api/Riptide.Server.yml",
-      "output": {
-        ".html": {
-          "relative_path": "api/Riptide.Server.Start.html"
         }
       },
       "version": ""
@@ -2820,6 +2850,16 @@
       "output": {
         ".html": {
           "relative_path": "api/Riptide.Transports.Tcp.TcpClient.DataReceived.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Transports.Tcp.TcpClient.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Transports.Tcp.TcpClient.-ctor.html"
         }
       },
       "version": ""
@@ -4346,6 +4386,26 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Utils.HostAddress.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Utils.HostAddress.ResolveAsync.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Utils.HostAddress.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Utils.HostAddress.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Riptide.Utils.LogType.yml",
       "output": {
         ".html": {
@@ -4446,30 +4506,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Utils.RiptideLogger.ExceptionLogMethod.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Utils.RiptideLogger.ExceptionLogMethod.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/Riptide.Utils.RiptideLogger.LogMethod.yml",
       "output": {
         ".html": {
           "relative_path": "api/Riptide.Utils.RiptideLogger.LogMethod.html"
-        }
-      },
-      "version": ""
-    },
-    {
-      "type": "ManagedReference",
-      "source_relative_path": "api/Riptide.Utils.RiptideLogger.yml",
-      "output": {
-        ".html": {
-          "relative_path": "api/Riptide.Utils.RiptideLogger.Log.html"
-        }
-      },
-      "version": ""
-    },
-    {
-      "type": "ManagedReference",
-      "source_relative_path": "api/Riptide.Utils.RiptideLogger.yml",
-      "output": {
-        ".html": {
-          "relative_path": "api/Riptide.Utils.RiptideLogger.html"
         }
       },
       "version": ""
@@ -4519,6 +4569,16 @@
       "source_relative_path": "api/Riptide.Utils.RiptideLogger.yml",
       "output": {
         ".html": {
+          "relative_path": "api/Riptide.Utils.RiptideLogger.IsExceptionLoggingEnabled.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Utils.RiptideLogger.yml",
+      "output": {
+        ".html": {
           "relative_path": "api/Riptide.Utils.RiptideLogger.Initialize.html"
         }
       },
@@ -4540,6 +4600,26 @@
       "output": {
         ".html": {
           "relative_path": "api/Riptide.Utils.RiptideLogger.DisableLoggingFor.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Utils.RiptideLogger.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Utils.RiptideLogger.Log.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/Riptide.Utils.RiptideLogger.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/Riptide.Utils.RiptideLogger.html"
         }
       },
       "version": ""
@@ -4850,6 +4930,16 @@
       "output": {
         ".html": {
           "relative_path": "manual/updates/release-notes/v2.2.1.html"
+        }
+      },
+      "version": ""
+    },
+    {
+      "type": "Conceptual",
+      "source_relative_path": "manual/updates/release-notes/v2.3.0.md",
+      "output": {
+        ".html": {
+          "relative_path": "manual/updates/release-notes/v2.3.0.html"
         }
       },
       "version": ""

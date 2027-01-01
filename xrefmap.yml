@@ -577,6 +577,21 @@ references:
   commentId: F:Riptide.Connection.NotifyReceived
   fullName: Riptide.Connection.NotifyReceived
   nameWithType: Connection.NotifyReceived
+- uid: Riptide.Connection.OnNotifyAssumedLost(System.UInt16)
+  name: OnNotifyAssumedLost(ushort)
+  href: api/Riptide.Connection.OnNotifyAssumedLost.html#Riptide_Connection_OnNotifyAssumedLost_System_UInt16_
+  commentId: M:Riptide.Connection.OnNotifyAssumedLost(System.UInt16)
+  name.vb: OnNotifyAssumedLost(UShort)
+  fullName: Riptide.Connection.OnNotifyAssumedLost(ushort)
+  fullName.vb: Riptide.Connection.OnNotifyAssumedLost(UShort)
+  nameWithType: Connection.OnNotifyAssumedLost(ushort)
+  nameWithType.vb: Connection.OnNotifyAssumedLost(UShort)
+- uid: Riptide.Connection.OnNotifyAssumedLost*
+  name: OnNotifyAssumedLost
+  href: api/Riptide.Connection.OnNotifyAssumedLost.html
+  commentId: Overload:Riptide.Connection.OnNotifyAssumedLost
+  fullName: Riptide.Connection.OnNotifyAssumedLost
+  nameWithType: Connection.OnNotifyAssumedLost
 - uid: Riptide.Connection.OnNotifyDelivered(System.UInt16)
   name: OnNotifyDelivered(ushort)
   href: api/Riptide.Connection.OnNotifyDelivered.html#Riptide_Connection_OnNotifyDelivered_System_UInt16_
@@ -2767,6 +2782,18 @@ references:
   commentId: Overload:Riptide.Message.SkipBits
   fullName: Riptide.Message.SkipBits
   nameWithType: Message.SkipBits
+- uid: Riptide.Message.ThrowOnOverRead
+  name: ThrowOnOverRead
+  href: api/Riptide.Message.ThrowOnOverRead.html#Riptide_Message_ThrowOnOverRead
+  commentId: P:Riptide.Message.ThrowOnOverRead
+  fullName: Riptide.Message.ThrowOnOverRead
+  nameWithType: Message.ThrowOnOverRead
+- uid: Riptide.Message.ThrowOnOverRead*
+  name: ThrowOnOverRead
+  href: api/Riptide.Message.ThrowOnOverRead.html
+  commentId: Overload:Riptide.Message.ThrowOnOverRead
+  fullName: Riptide.Message.ThrowOnOverRead
+  nameWithType: Message.ThrowOnOverRead
 - uid: Riptide.Message.TrimPool
   name: TrimPool()
   href: api/Riptide.Message.TrimPool.html#Riptide_Message_TrimPool
@@ -3010,6 +3037,27 @@ references:
   commentId: Overload:Riptide.MessageRelayFilter.EnableRelay
   fullName: Riptide.MessageRelayFilter.EnableRelay
   nameWithType: MessageRelayFilter.EnableRelay
+- uid: Riptide.MessageRelayFilter.ShouldRelay(System.Enum)
+  name: ShouldRelay(Enum)
+  href: api/Riptide.MessageRelayFilter.ShouldRelay.html#Riptide_MessageRelayFilter_ShouldRelay_System_Enum_
+  commentId: M:Riptide.MessageRelayFilter.ShouldRelay(System.Enum)
+  fullName: Riptide.MessageRelayFilter.ShouldRelay(System.Enum)
+  nameWithType: MessageRelayFilter.ShouldRelay(Enum)
+- uid: Riptide.MessageRelayFilter.ShouldRelay(System.UInt16)
+  name: ShouldRelay(ushort)
+  href: api/Riptide.MessageRelayFilter.ShouldRelay.html#Riptide_MessageRelayFilter_ShouldRelay_System_UInt16_
+  commentId: M:Riptide.MessageRelayFilter.ShouldRelay(System.UInt16)
+  name.vb: ShouldRelay(UShort)
+  fullName: Riptide.MessageRelayFilter.ShouldRelay(ushort)
+  fullName.vb: Riptide.MessageRelayFilter.ShouldRelay(UShort)
+  nameWithType: MessageRelayFilter.ShouldRelay(ushort)
+  nameWithType.vb: MessageRelayFilter.ShouldRelay(UShort)
+- uid: Riptide.MessageRelayFilter.ShouldRelay*
+  name: ShouldRelay
+  href: api/Riptide.MessageRelayFilter.ShouldRelay.html
+  commentId: Overload:Riptide.MessageRelayFilter.ShouldRelay
+  fullName: Riptide.MessageRelayFilter.ShouldRelay
+  nameWithType: MessageRelayFilter.ShouldRelay
 - uid: Riptide.MessageSendMode
   name: MessageSendMode
   href: api/Riptide.MessageSendMode.html
@@ -4144,6 +4192,24 @@ references:
   commentId: T:Riptide.Transports.Tcp.TcpClient
   fullName: Riptide.Transports.Tcp.TcpClient
   nameWithType: TcpClient
+- uid: Riptide.Transports.Tcp.TcpClient.#ctor(System.Int32)
+  name: TcpClient(int)
+  href: api/Riptide.Transports.Tcp.TcpClient.-ctor.html#Riptide_Transports_Tcp_TcpClient__ctor_System_Int32_
+  commentId: M:Riptide.Transports.Tcp.TcpClient.#ctor(System.Int32)
+  name.vb: New(Integer)
+  fullName: Riptide.Transports.Tcp.TcpClient.TcpClient(int)
+  fullName.vb: Riptide.Transports.Tcp.TcpClient.New(Integer)
+  nameWithType: TcpClient.TcpClient(int)
+  nameWithType.vb: TcpClient.New(Integer)
+- uid: Riptide.Transports.Tcp.TcpClient.#ctor*
+  name: TcpClient
+  href: api/Riptide.Transports.Tcp.TcpClient.-ctor.html
+  commentId: Overload:Riptide.Transports.Tcp.TcpClient.#ctor
+  name.vb: New
+  fullName: Riptide.Transports.Tcp.TcpClient.TcpClient
+  fullName.vb: Riptide.Transports.Tcp.TcpClient.New
+  nameWithType: TcpClient.TcpClient
+  nameWithType.vb: TcpClient.New
 - uid: Riptide.Transports.Tcp.TcpClient.Connect(System.String,Riptide.Connection@,System.String@)
   name: Connect(string, out Connection, out string)
   href: api/Riptide.Transports.Tcp.TcpClient.Connect.html#Riptide_Transports_Tcp_TcpClient_Connect_System_String_Riptide_Connection__System_String__
@@ -6364,6 +6430,27 @@ references:
   commentId: Overload:Riptide.Utils.Extensions.ToStringBasedOnIPFormat
   fullName: Riptide.Utils.Extensions.ToStringBasedOnIPFormat
   nameWithType: Extensions.ToStringBasedOnIPFormat
+- uid: Riptide.Utils.HostAddress
+  name: HostAddress
+  href: api/Riptide.Utils.HostAddress.html
+  commentId: T:Riptide.Utils.HostAddress
+  fullName: Riptide.Utils.HostAddress
+  nameWithType: HostAddress
+- uid: Riptide.Utils.HostAddress.ResolveAsync(System.String,Riptide.Transports.Udp.SocketMode)
+  name: ResolveAsync(string, SocketMode)
+  href: api/Riptide.Utils.HostAddress.ResolveAsync.html#Riptide_Utils_HostAddress_ResolveAsync_System_String_Riptide_Transports_Udp_SocketMode_
+  commentId: M:Riptide.Utils.HostAddress.ResolveAsync(System.String,Riptide.Transports.Udp.SocketMode)
+  name.vb: ResolveAsync(String, SocketMode)
+  fullName: Riptide.Utils.HostAddress.ResolveAsync(string, Riptide.Transports.Udp.SocketMode)
+  fullName.vb: Riptide.Utils.HostAddress.ResolveAsync(String, Riptide.Transports.Udp.SocketMode)
+  nameWithType: HostAddress.ResolveAsync(string, SocketMode)
+  nameWithType.vb: HostAddress.ResolveAsync(String, SocketMode)
+- uid: Riptide.Utils.HostAddress.ResolveAsync*
+  name: ResolveAsync
+  href: api/Riptide.Utils.HostAddress.ResolveAsync.html
+  commentId: Overload:Riptide.Utils.HostAddress.ResolveAsync
+  fullName: Riptide.Utils.HostAddress.ResolveAsync
+  nameWithType: HostAddress.ResolveAsync
 - uid: Riptide.Utils.LogType
   name: LogType
   href: api/Riptide.Utils.LogType.html
@@ -6573,6 +6660,21 @@ references:
   commentId: Overload:Riptide.Utils.RiptideLogger.EnableLoggingFor
   fullName: Riptide.Utils.RiptideLogger.EnableLoggingFor
   nameWithType: RiptideLogger.EnableLoggingFor
+- uid: Riptide.Utils.RiptideLogger.ExceptionLogMethod
+  name: RiptideLogger.ExceptionLogMethod
+  href: api/Riptide.Utils.RiptideLogger.ExceptionLogMethod.html
+  commentId: T:Riptide.Utils.RiptideLogger.ExceptionLogMethod
+  fullName: Riptide.Utils.RiptideLogger.ExceptionLogMethod
+  nameWithType: RiptideLogger.ExceptionLogMethod
+- uid: Riptide.Utils.RiptideLogger.Initialize(Riptide.Utils.RiptideLogger.LogMethod,Riptide.Utils.RiptideLogger.LogMethod,Riptide.Utils.RiptideLogger.LogMethod,Riptide.Utils.RiptideLogger.LogMethod,Riptide.Utils.RiptideLogger.ExceptionLogMethod,System.Boolean,System.String)
+  name: Initialize(LogMethod, LogMethod, LogMethod, LogMethod, ExceptionLogMethod, bool, string)
+  href: api/Riptide.Utils.RiptideLogger.Initialize.html#Riptide_Utils_RiptideLogger_Initialize_Riptide_Utils_RiptideLogger_LogMethod_Riptide_Utils_RiptideLogger_LogMethod_Riptide_Utils_RiptideLogger_LogMethod_Riptide_Utils_RiptideLogger_LogMethod_Riptide_Utils_RiptideLogger_ExceptionLogMethod_System_Boolean_System_String_
+  commentId: M:Riptide.Utils.RiptideLogger.Initialize(Riptide.Utils.RiptideLogger.LogMethod,Riptide.Utils.RiptideLogger.LogMethod,Riptide.Utils.RiptideLogger.LogMethod,Riptide.Utils.RiptideLogger.LogMethod,Riptide.Utils.RiptideLogger.ExceptionLogMethod,System.Boolean,System.String)
+  name.vb: Initialize(LogMethod, LogMethod, LogMethod, LogMethod, ExceptionLogMethod, Boolean, String)
+  fullName: Riptide.Utils.RiptideLogger.Initialize(Riptide.Utils.RiptideLogger.LogMethod, Riptide.Utils.RiptideLogger.LogMethod, Riptide.Utils.RiptideLogger.LogMethod, Riptide.Utils.RiptideLogger.LogMethod, Riptide.Utils.RiptideLogger.ExceptionLogMethod, bool, string)
+  fullName.vb: Riptide.Utils.RiptideLogger.Initialize(Riptide.Utils.RiptideLogger.LogMethod, Riptide.Utils.RiptideLogger.LogMethod, Riptide.Utils.RiptideLogger.LogMethod, Riptide.Utils.RiptideLogger.LogMethod, Riptide.Utils.RiptideLogger.ExceptionLogMethod, Boolean, String)
+  nameWithType: RiptideLogger.Initialize(RiptideLogger.LogMethod, RiptideLogger.LogMethod, RiptideLogger.LogMethod, RiptideLogger.LogMethod, RiptideLogger.ExceptionLogMethod, bool, string)
+  nameWithType.vb: RiptideLogger.Initialize(RiptideLogger.LogMethod, RiptideLogger.LogMethod, RiptideLogger.LogMethod, RiptideLogger.LogMethod, RiptideLogger.ExceptionLogMethod, Boolean, String)
 - uid: Riptide.Utils.RiptideLogger.Initialize(Riptide.Utils.RiptideLogger.LogMethod,Riptide.Utils.RiptideLogger.LogMethod,Riptide.Utils.RiptideLogger.LogMethod,Riptide.Utils.RiptideLogger.LogMethod,System.Boolean,System.String)
   name: Initialize(LogMethod, LogMethod, LogMethod, LogMethod, bool, string)
   href: api/Riptide.Utils.RiptideLogger.Initialize.html#Riptide_Utils_RiptideLogger_Initialize_Riptide_Utils_RiptideLogger_LogMethod_Riptide_Utils_RiptideLogger_LogMethod_Riptide_Utils_RiptideLogger_LogMethod_Riptide_Utils_RiptideLogger_LogMethod_System_Boolean_System_String_
@@ -6621,6 +6723,18 @@ references:
   commentId: Overload:Riptide.Utils.RiptideLogger.IsErrorLoggingEnabled
   fullName: Riptide.Utils.RiptideLogger.IsErrorLoggingEnabled
   nameWithType: RiptideLogger.IsErrorLoggingEnabled
+- uid: Riptide.Utils.RiptideLogger.IsExceptionLoggingEnabled
+  name: IsExceptionLoggingEnabled
+  href: api/Riptide.Utils.RiptideLogger.IsExceptionLoggingEnabled.html#Riptide_Utils_RiptideLogger_IsExceptionLoggingEnabled
+  commentId: P:Riptide.Utils.RiptideLogger.IsExceptionLoggingEnabled
+  fullName: Riptide.Utils.RiptideLogger.IsExceptionLoggingEnabled
+  nameWithType: RiptideLogger.IsExceptionLoggingEnabled
+- uid: Riptide.Utils.RiptideLogger.IsExceptionLoggingEnabled*
+  name: IsExceptionLoggingEnabled
+  href: api/Riptide.Utils.RiptideLogger.IsExceptionLoggingEnabled.html
+  commentId: Overload:Riptide.Utils.RiptideLogger.IsExceptionLoggingEnabled
+  fullName: Riptide.Utils.RiptideLogger.IsExceptionLoggingEnabled
+  nameWithType: RiptideLogger.IsExceptionLoggingEnabled
 - uid: Riptide.Utils.RiptideLogger.IsInfoLoggingEnabled
   name: IsInfoLoggingEnabled
   href: api/Riptide.Utils.RiptideLogger.IsInfoLoggingEnabled.html#Riptide_Utils_RiptideLogger_IsInfoLoggingEnabled
@@ -6663,6 +6777,15 @@ references:
   fullName.vb: Riptide.Utils.RiptideLogger.Log(Riptide.Utils.LogType, String, String)
   nameWithType: RiptideLogger.Log(LogType, string, string)
   nameWithType.vb: RiptideLogger.Log(LogType, String, String)
+- uid: Riptide.Utils.RiptideLogger.Log(System.String,System.String,System.Exception)
+  name: Log(string, string, Exception)
+  href: api/Riptide.Utils.RiptideLogger.Log.html#Riptide_Utils_RiptideLogger_Log_System_String_System_String_System_Exception_
+  commentId: M:Riptide.Utils.RiptideLogger.Log(System.String,System.String,System.Exception)
+  name.vb: Log(String, String, Exception)
+  fullName: Riptide.Utils.RiptideLogger.Log(string, string, System.Exception)
+  fullName.vb: Riptide.Utils.RiptideLogger.Log(String, String, System.Exception)
+  nameWithType: RiptideLogger.Log(string, string, Exception)
+  nameWithType.vb: RiptideLogger.Log(String, String, Exception)
 - uid: Riptide.Utils.RiptideLogger.Log*
   name: Log
   href: api/Riptide.Utils.RiptideLogger.Log.html

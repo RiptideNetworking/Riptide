@@ -118,13 +118,20 @@ server.Start(7777, 10);
 </code></pre>
 <h3 id="connecting-a-client">Connecting a Client</h3>
 <p>The process of connecting a client is quite similar. First we create a new <code><a class="xref" href="../../api/Riptide.Client.html">Client</a></code> instance and then we call its <code><a class="xref" href="../../api/Riptide.Client.Connect.html">Connect</a></code> method, which expects a host address as the parameter.</p>
-<p>Riptide's default transport requires host addresses to consist of an IP address and a port number, separated by a <code>:</code>. Since we're running the server and the client on the same computer right now, we'll use <code>127.0.0.1</code> (also known as <em>localhost</em>) as the IP.</p>
+<p>Riptide's default transport requires host addresses to consist of a host and a port number, separated by a <code>:</code>. The host can be an IP address, or a host name such as <code>localhost</code> or a domain name. Since we're running the server and the client on the same computer right now, we'll use <code>127.0.0.1</code> as the IP.</p>
 <pre><code class="lang-cs">Client client = new Client();
 client.Connect(&quot;127.0.0.1:7777&quot;);
 </code></pre>
 <div class="TIP">
 <h5>Tip</h5>
 <p>Connecting to <code>127.0.0.1</code> will only work if your server and client applications are running on the same computer. To connect from a computer on a different network you need to connect to your host computer's public IP address instead, and you'll need to portforward to allow traffic from your clients to reach your server.</p>
+</div>
+<div class="NOTE">
+<h5>Note</h5>
+<p>When given a host name, <code><a class="xref" href="../../api/Riptide.Client.Connect.html">Connect</a></code> blocks while it looks up the IP address (which can take a while for domain names). To avoid freezing your application, you can await <code><a class="xref" href="../../api/Riptide.Utils.HostAddress.ResolveAsync.html">ResolveAsync</a></code> first and pass the IP address it returns to <code><a class="xref" href="../../api/Riptide.Client.Connect.html">Connect</a></code>.</p>
+<pre><code class="lang-cs">IPAddress ip = await HostAddress.ResolveAsync(&quot;play.example.com&quot;);
+client.Connect($&quot;{ip}:7777&quot;);
+</code></pre>
 </div>
 <p>Finally, we need to call the client's <code><a class="xref" href="../../api/Riptide.Client.Update.html">Update</a></code> method on a regular basis, just like we did with the server.</p>
 <pre><code class="lang-cs">private void FixedUpdate()

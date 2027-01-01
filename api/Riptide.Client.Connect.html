@@ -134,7 +134,7 @@
     <tr>
       <td><a class="xref" href="Riptide.Message.html">Message</a></td>
       <td><code>message</code></td>
-      <td><p>Data that should be sent to the server with the connection attempt. Use <a class="xref" href="Riptide.Message.Create.html#Riptide_Message_Create">Create()</a> to get an empty message instance.</p>
+      <td><p>Data that should be sent to the server with the connection attempt. Use <a class="xref" href="Riptide.Message.Create.html#Riptide_Message_Create">Create()</a> to get an empty message instance. It is copied rather than sent directly, so it is not returned to the pool and can be reused.</p>
 </td>
     </tr>
     <tr>

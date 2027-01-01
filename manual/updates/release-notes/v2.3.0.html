@@ -1,0 +1,181 @@
+﻿<!DOCTYPE html>
+<!--[if IE]><![endif]-->
+<html lang="csharp">
+
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <title>v2.3.0 Release Notes | Riptide Manual</title>
+    <meta name="viewport" content="width=device-width">
+    <meta name="title" content="v2.3.0 Release Notes | Riptide Manual">
+    <meta name="generator" content="docfx">
+    <meta property="og:title" content="v2.3.0 Release Notes | Riptide Manual">
+    <meta property="og:type" content="website">
+      <meta name="description" content="Release notes for Riptide v2.3.0.">
+      <meta property="og:description" content="Release notes for Riptide v2.3.0.">
+    <meta property="og:image" content="https://riptide.tomweiland.net/images/logo.png">
+    <meta property="og:image:alt" content="Riptide Logo">
+    <meta property="og:image:width" content="50">
+    <meta property="og:image:height" content="50">
+    <meta name="theme-color" content="#2bbade" data-react-helmet="true">
+
+    <link rel="shortcut icon" href="../../../images/favicon.ico">
+    <link rel="stylesheet" href="../../../styles/config.css">
+    <link rel="stylesheet" href="../../../styles/docfx.vendor.min.css">
+    <link rel="stylesheet" href="../../../styles/docfx.css">
+    <link rel="stylesheet" href="../../../styles/riptide.css">
+    <link rel="stylesheet" href="../../../styles/codehighlighting.css">
+    <link rel="stylesheet" href="../../../styles/main.css">
+    <meta property="docfx:navrel" content="../../../toc.html">
+    <meta property="docfx:tocrel" content="../../toc.html">
+  
+  <meta property="docfx:rel" content="../../../">
+  <meta property="docfx:newtab" content="true">
+  </head>
+  <body data-spy="scroll" data-target="#affix" data-offset="120">
+    <div id="wrapper">
+      <header>
+
+        <nav id="autocollapse" class="navbar navbar-inverse ng-scope" role="navigation">
+          <div class="container">
+            <div class="navbar-header">
+              <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#navbar">
+                <span class="sr-only">Toggle navigation</span>
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span>
+              </button>
+
+              <a class="navbar-brand" href="../../../index.html">
+                <img id="logo" class="svg" src="../../../images/logo.png" alt="">
+              </a>
+            </div>
+            <div class="collapse navbar-collapse" id="navbar">
+              <form class="navbar-form navbar-right" role="search" id="search">
+                <div class="form-group">
+                  <input type="text" class="form-control" id="search-query" placeholder="Search" autocomplete="off">
+                </div>
+              </form>
+            </div>
+          </div>
+        </nav>
+      </header>
+      <div class="container body-content">
+
+        <div id="search-results">
+          <div class="search-list">Search Results for <span></span></div>
+          <div class="sr-items">
+            <p><i class="glyphicon glyphicon-refresh index-loading"></i></p>
+          </div>
+          <ul id="pagination" data-first="First" data-prev="Previous" data-next="Next" data-last="Last"></ul>
+        </div>
+      </div>
+      <div role="main" class="container body-content hide-when-search">
+
+        <div class="sidenav hide-when-search">
+          <a class="btn toc-toggle collapse" data-toggle="collapse" href="#sidetoggle" aria-expanded="false" aria-controls="sidetoggle">Show / Hide Table of Contents</a>
+          <div class="sidetoggle collapse" id="sidetoggle">
+            <div id="sidetoc"></div>
+          </div>
+        </div>
+        <div class="article row grid-right">
+          <div class="col-md-10">
+
+            <div class="subnav navbar navbar-default">
+              <div class="container hide-when-search" id="breadcrumb">
+                <ul class="breadcrumb">
+                  <li></li>
+                </ul>
+              </div>
+            </div>
+            <article class="content wrap" id="_content" data-uid="">
+<h1 id="v230-release-notes">v2.3.0 Release Notes</h1>
+
+<p>Install this version with Unity's Package Manager using the following URL (<a href="../../overview/installation.html#option-1-unity-package-manager">step-by-step instructions</a>):</p>
+<pre><code class="lang-plaintext">https://github.com/RiptideNetworking/Riptide.git?path=/Packages/Core#2.3.0
+</code></pre>
+<p>It can also be installed a number of <a href="../../overview/installation.html#net-projects">other ways</a> for use outside of Unity, including as a <a href="https://www.nuget.org/packages/RiptideNetworking.Riptide">NuGet package</a>.</p>
+<p>For a full list of source code changes, check out the <a href="https://github.com/RiptideNetworking/Riptide/compare/v2.2.1...v2.3.0">version comparison</a> on GitHub.</p>
+<h2 id="additions">Additions</h2>
+<ul>
+<li>Added support for connecting to host names (such as <code>localhost</code> or <code>example.com</code>) in addition to IP addresses (<a href="https://github.com/RiptideNetworking/Riptide/issues/147">#147</a>).</li>
+<li>Added an option to make <code><a class="xref" href="../../../api/Riptide.Message.html">Message</a></code> over-reads (trying to read more data than a message contains) throw exceptions to help make debugging easier.</li>
+</ul>
+<h2 id="changes">Changes</h2>
+<ul>
+<li>Improved the speed at which messages are retrieved from the pool.</li>
+<li>Wrapped attribute-based message handlers (<a href="https://github.com/RiptideNetworking/Riptide/pull/181">PR #181</a>) and event invocations in try/catch to prevent issues when user code throws exceptions (exceptions are logged instead).</li>
+<li>Made transport buffers get resized if necessary when peers start.</li>
+<li>Ensured servers clean up all connections properly when stopping.</li>
+<li>Ensured connect messages are released when disconnecting.</li>
+<li>Made the <code><a class="xref" href="../../../api/Riptide.MessageRelayFilter.ShouldRelay.html">MessageRelayFilter.ShouldRelay</a></code> method public (<a href="https://github.com/RiptideNetworking/Riptide/pull/176">PR #176</a>).</li>
+<li>Updated the demo projects to Unity 6.3.</li>
+</ul>
+<h2 id="fixes">Fixes</h2>
+<ul>
+<li>Fixed <code><a class="xref" href="../../../api/Riptide.Transports.Tcp.TcpClient.html">TcpClient</a></code>'s <code>socketBufferSize</code> not being settable through a constructor (<a href="https://github.com/RiptideNetworking/Riptide/issues/183">#183</a> and <a href="https://github.com/RiptideNetworking/Riptide/pull/185">PR #185</a>).</li>
+<li>Fixed an unvalidated length vulnerability in the TCP transport.</li>
+<li>Fixed array length being exploitable to make the recipient allocate large arrays.</li>
+<li>Fixed message relay filtering errors.</li>
+<li>Fixed incorrect <code><a class="xref" href="../../../api/Riptide.Utils.PriorityQueue-2.html">PriorityQueue&lt;TElement, TPriority&gt;</a></code> ordering.</li>
+<li>Fixed <code><a class="xref" href="../../../api/Riptide.Utils.PriorityQueue-2.html">PriorityQueue&lt;TElement, TPriority&gt;</a></code> errors when the queue is empty.</li>
+<li>Fixed abandoned connection attempts not being cleaned up.</li>
+<li>Fixed duplicate connection attempts closing the existing connection. This didn't affect the built-in UDP &amp; TCP transports, but could affect other transports such as the Steam transport.</li>
+<li>Fixed reliable messages being dropped silently under certain conditions.</li>
+<li>Fixed delayed resends sometimes being ignored, which could cause exceptions (possibly <a href="https://github.com/RiptideNetworking/Riptide/issues/179">#179</a>).</li>
+<li>Fixed acks for reliable and notify messages sometimes being read incorrectly.</li>
+<li>Fixed ack tracking using more and more memory when the other end stopped acknowledging messages.</li>
+<li>Fixed an error when receiving a full message while <code><a class="xref" href="../../../api/Riptide.Message.MaxSize.html#Riptide_Message_MaxSize">Message.MaxSize</a></code> is divisible by 8.</li>
+<li>Fixed <code><a class="xref" href="../../../api/Riptide.Message.AddBits.html">AddBits</a></code> not throwing when the message has insufficient capacity for the given bits.</li>
+<li>Fixed <code><a class="xref" href="../../../api/Riptide.Message.GetBits.html">GetBits</a></code> not checking if the message has sufficient remaining unread bits.</li>
+<li>Fixed zigzag decoding of large values.</li>
+<li>Fixed certain messages not being returned to the pool when they should be.</li>
+<li>Fixed messages passed to <code><a class="xref" href="../../../api/Riptide.Client.Connect.html">Client.Connect</a></code> being returned to the pool when they shouldn't be.</li>
+<li>Fixed empty UDP packets stalling the receive loop on Linux (<a href="https://github.com/RiptideNetworking/Riptide/pull/184">PR #184</a>).</li>
+<li>Fixed oversized UDP packets stopping the receive loop.</li>
+<li>Fixed ICMP errors being able to interrupt UDP receives.</li>
+</ul>
+</article>
+          </div>
+
+          <div class="hidden-sm col-md-2" role="complementary">
+            <div class="sideaffix">
+              <div class="contribution">
+                <ul class="nav">
+                  <li>
+                    <a href="https://github.com/RiptideNetworking/Riptide/blob/main/Docs/manual/updates/release-notes/v2.3.0.md/#L1" class="contribution-link">Improve this Doc</a>
+                  </li>
+                  <li>
+                    <a href="https://github.com/sponsors/tom-weiland" class="contribution-link">Support Riptide</a>
+                  </li>
+                </ul>
+              </div>
+              <nav class="bs-docs-sidebar hidden-print hidden-xs hidden-sm affix" id="affix">
+                <h5>In This Article</h5>
+                <div></div>
+              </nav>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        <div class="grad-bottom"></div>
+        <div class="footer">
+          <div class="container">
+            <span class="pull-right">
+              <a href="#top">Back to top</a>
+            </span>
+      Copyright © Tom Weiland 2022
+            <br>
+            <span>Made with <strong><a href="https://dotnet.github.io/docfx">DocFX</a></strong></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <script type="text/javascript" src="../../../styles/docfx.vendor.min.js"></script>
+    <script type="text/javascript" src="../../../styles/docfx.js"></script>
+    <script type="text/javascript" src="../../../styles/main.js"></script>
+  </body>
+</html>
