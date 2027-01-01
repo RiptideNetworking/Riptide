@@ -47,7 +47,7 @@ namespace Riptide.Demos.PlayerHosted
 
         private void Start()
         {
-            RiptideLogger.Initialize(Debug.Log, Debug.Log, Debug.LogWarning, Debug.LogError, false);
+            RiptideLogger.Initialize(Debug.Log, Debug.Log, Debug.LogWarning, Debug.LogError, Debug.LogException, false);
 
             Server = new Server();
             Server.ClientConnected += PlayerJoined;

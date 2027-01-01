@@ -184,11 +184,11 @@
       }
     },
     "net.tomweiland.riptide": {
-      "version": "https://github.com/RiptideNetworking/Riptide.git?path=/Packages/Core#2.2.1",
+      "version": "https://github.com/RiptideNetworking/Riptide.git?path=/Packages/Core#unity-package",
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "c389340e8b218c3620ca396810053bd201f74f2b"
+      "hash": "c233ec8aa2fd6e07f81d485ba144b1d77bff1769"
     },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",

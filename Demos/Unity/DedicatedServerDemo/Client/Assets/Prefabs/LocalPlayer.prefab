@@ -131,7 +131,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   player: {fileID: 7000798143400761751}
-  sensitivity: 1.5
+  sensitivity: 0.4
   clampAngle: 85
 --- !u!1 &5215725332524746828
 GameObject:
