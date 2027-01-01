@@ -71,7 +71,7 @@ jobs:
             -e "s|(release-notes/v)[0-9.]+(\.html)|\1$VERSION\2|" \
             Packages/Core/package.json
           git add Packages
-          git commit --amend --no-edit
+          git commit --amend --no-edit --allow-empty
 
       - name: Create LFS file list
         run: git lfs ls-files -l | cut -d' ' -f1 | sort > .lfs-assets-id
@@ -111,8 +111,12 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           git add Packages
-          git commit --amend --no-edit
-          git push
+          git commit --amend --no-edit --allow-empty
+          if git diff --quiet HEAD^ HEAD; then
+            git reset --soft HEAD^
+          else
+            git push
+          fi
           if [ -n "$TAG" ]; then
             git tag -a "$TAG" -m "$TAG"
             git push origin "refs/tags/$TAG"
