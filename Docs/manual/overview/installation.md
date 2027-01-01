@@ -1,5 +1,5 @@
 ---
-_description: How to install Riptide in your project.
+_description: How to install or update Riptide in your project.
 ---
 
 # Installation
