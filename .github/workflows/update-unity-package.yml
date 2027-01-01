@@ -39,7 +39,7 @@ jobs:
       commit: ${{ steps.push.outputs.commit }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Delete .cs files from package branch
         run: |
@@ -52,7 +52,7 @@ jobs:
           git commit -m "Update package"
 
       - name: Setup .NET Core SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
@@ -77,7 +77,7 @@ jobs:
         run: git lfs ls-files -l | cut -d' ' -f1 | sort > .lfs-assets-id
 
       - name: Restore LFS cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         id: lfs-cache
         with:
           path: .git/lfs
@@ -90,7 +90,7 @@ jobs:
           git reset --hard
 
       - name: Restore Library cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: Library
           key: unity-package-project-library

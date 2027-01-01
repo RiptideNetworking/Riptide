@@ -31,7 +31,7 @@ jobs:
           exit 1
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # The checks need every tag to find the previous release
           fetch-depth: 0
@@ -57,10 +57,10 @@ jobs:
       PREVIOUS_VERSION: ${{ needs.verify.outputs.previous-version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET Core SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
@@ -100,14 +100,14 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload release files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-files
           path: release
           if-no-files-found: error
 
       - name: Upload release texts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-texts
           path: texts
@@ -138,7 +138,7 @@ jobs:
       ACTOR_ID: ${{ github.actor_id }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Point demos at the new package version
         run: |
@@ -181,13 +181,13 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Download release files
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-files
           path: release
 
       - name: Download release texts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-texts
           path: texts
@@ -214,13 +214,13 @@ jobs:
       VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - name: Download release files
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-files
           path: release
 
       - name: Setup .NET Core SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 

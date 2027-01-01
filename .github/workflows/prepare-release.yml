@@ -28,7 +28,7 @@ jobs:
           exit 1
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # The release notes are drafted from every commit since the previous release
           fetch-depth: 0
