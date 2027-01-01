@@ -54,7 +54,7 @@ namespace Riptide.Demos.DedicatedServer
             Application.targetFrameRate = 30;
 
 #if UNITY_EDITOR
-            RiptideLogger.Initialize(Debug.Log, Debug.Log, Debug.LogWarning, Debug.LogError, false);
+            RiptideLogger.Initialize(Debug.Log, Debug.Log, Debug.LogWarning, Debug.LogError, Debug.LogException, false);
 #else
             Console.Title = "Server";
             Console.Clear();
